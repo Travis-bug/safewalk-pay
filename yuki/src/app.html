@@ -1,5 +1,5 @@
 <title>Yuki's Budget</title>
-<meta name="claude:search" content="A personal pay and budget app: log work shifts to see the next paycheque, confirm each deposit, split it across chequing, bills, subscriptions, a credit card and savings, and track spending against category budgets. Paid twice a month. Looks like a survey map legend, with a coloured route bar showing where each cheque goes. Also called a paycheque planner or budget tracker.">
+<meta name="claude:search" content="A personal pay and budget app: log work shifts to see the next paycheque, confirm each deposit, split it across chequing, bills, subscriptions, one or more credit cards and savings, and track spending against category budgets. Paid twice a month. Looks like a survey map legend, with a coloured route bar showing where each cheque goes. Also called a paycheque planner or budget tracker.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -200,7 +200,8 @@ footer{color:var(--muted);font-size:14px}
         <form class="f" id="acct-form" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
           <h3 style="grid-column:1/-1">Accounts and goals</h3>
           <div id="acct-names" style="display:contents"></div>
-          <label class="fl">Card balance now ($)<input type="number" id="gf-card" min="0" step="0.01" inputmode="decimal" placeholder="Unknown"></label>
+          <datalist id="bank-list"><option value="Scotia"><option value="RBC"><option value="CIBC"><option value="KOHO"></datalist>
+          <div style="grid-column:1/-1;display:grid;gap:10px"><h3>Credit cards <span class="muted small">(what you owe on each)</span></h3><div id="card-edit" style="display:grid;gap:10px"></div><button class="btn q" type="button" id="cd-add" style="justify-self:start">Add a card</button></div>
           <label class="fl">Savings now ($)<input type="number" id="gf-save" min="0" step="0.01" inputmode="decimal"></label>
           <label class="fl">Savings goal ($)<input type="number" id="gf-goal" min="0" step="10" inputmode="decimal"></label>
           <button class="btn p" type="submit">Save accounts</button>
@@ -250,15 +251,15 @@ const merge=(a,b)=>{const o=Object.assign({},a||{});for(const k of Object.keys(b
 
 const KEYS=['chq','td','koho','card','savings'];
 const COLOR={chq:'var(--c-chq)',td:'var(--c-td)',koho:'var(--c-koho)',card:'var(--c-card)',savings:'var(--c-save)'};
-const ROLE={chq:'Pay lands here · spending money',td:'Fixed bills',koho:'Subscriptions',card:'Paying down the card',savings:'Savings'};
+const ROLE={chq:'Pay lands here · spending money',td:'Fixed bills',koho:'Subscriptions',card:'Paying down the cards',savings:'Savings'};
 const DEFAULTS={
   rate:null,rates:[],vacPct:4,deductPct:10,lagHalf:1,weekendEarly:true,
-  accounts:{chq:'Chequing',td:'TD',koho:'KOHO',card:'Credit card',savings:'Savings'},
+  accounts:{chq:'Chequing',td:'TD',koho:'KOHO',card:'Credit cards',savings:'Savings'},
   rules:{tdPct:13,tdMin:0,kohoPct:5,kohoMin:0,cardPct:25,savingsPct:17},
-  cardPaidOff:false,cardBalance:null,savingsStart:0,savingsGoal:1000,
+  cardPaidOff:false,cardBalance:null,cards:[],savingsStart:0,savingsGoal:1000,
   categories:[{id:'groceries',name:'Groceries',budget:0},{id:'eating',name:'Eating out',budget:0},{id:'transport',name:'Transport',budget:0},{id:'fun',name:'Fun',budget:0},{id:'personal',name:'Personal',budget:0},{id:'other',name:'Other',budget:0}]
 };
-const S={mode:'loading',loaded:false,settings:merge(DEFAULTS,{}),shifts:[],cheques:[],bills:[],expenses:[],editShift:null,editBill:null,draftAmt:'',confirmFor:null,catDraft:null,plan:null};
+const S={mode:'loading',loaded:false,settings:merge(DEFAULTS,{}),shifts:[],cheques:[],bills:[],expenses:[],editShift:null,editBill:null,cardDraft:null,draftAmt:'',confirmFor:null,catDraft:null,plan:null};
 let refs=null;
 
 /* ---------- pay engine: twice-a-month paydays (15th and last day) ---------- */
@@ -281,25 +282,40 @@ function expectedFor(k){
   for(const s of S.shifts){const n=dayNum(s.date);if(n<ps||n>pe)continue;const h=hoursOf(s),r=rateOn(s.date);if(r==null)noRate=true;hours+=h;gross+=h*(r||0)*vac;count++;if(n<t)done++}
   return{k,periodStart:ps,periodEnd:pe,hours:Math.round(hours*100)/100,gross:r2(gross),net:r2(gross*ded),count,done,partial:pe>=t,noRate};
 }
+/* ---------- credit cards: settings.cards = [{id,name,balance,asOf}] (older pages kept one cardBalance) ---------- */
+function cardsList(){const st=S.settings;let cs=Array.isArray(st.cards)?st.cards.filter(c=>c&&c.id):[];if(!cs.length&&num(st.cardBalance)!=null)cs=[{id:'card',name:'Credit card',balance:num(st.cardBalance),asOf:''}];return cs}
+function cardPaidSince(c){let t=0;for(const ch of S.cheques){if(!hasActual(ch)||!ch.moved||!ch.split||!Array.isArray(ch.split.cards))continue;const at=ch.moved['card:'+c.id];if(!at||(c.asOf&&String(at).slice(0,10)<c.asOf))continue;const p=ch.split.cards.find(x=>x.id===c.id);if(p)t+=Number(p.amount)||0}return r2(t)}
+function cardOwed(c){const b=num(c.balance);return b==null?null:r2(Math.max(0,b-cardPaidSince(c)))}
+function fromOf(b){const f=b.from||'td';if(f==='card'){const c=cardsList()[0];return'card:'+(c?c.id:'card')}return f}
+function fromName(f){if(f.slice(0,5)==='card:'){const c=cardsList().find(x=>'card:'+x.id===f);return c?c.name:'Credit card'}return acctName(f)}
+function cardParts(sp){if(!sp)return[];if(Array.isArray(sp.cards))return sp.cards;return sp.card>0?[{id:'card',name:'Credit card',amount:sp.card,bills:sp.cardBillTotal||0}]:[]}
 /* ---------- split engine ---------- */
 function billMonthly(b){return b&&b.amount!=null&&b.amount!==''?r2(b.amount):0}
-function billsIn(from,start,end){const out=[];for(const b of S.bills){if((b.from||'td')!==from)continue;const a=billMonthly(b);if(!a)continue;const d=Number(b.day);if(d>=1&&d<=31){for(let n=start;n<=end;n++){const p=parts(n);if(p.d===Math.min(d,dim(p.y,p.m)))out.push({name:b.name,amount:a,day:n})}}else out.push({name:b.name,amount:r2(a/2),day:null})}return out}
+function billsIn(from,start,end){const out=[];for(const b of S.bills){if(fromOf(b)!==from)continue;const a=billMonthly(b);if(!a)continue;const d=Number(b.day);if(d>=1&&d<=31){for(let n=start;n<=end;n++){const p=parts(n);if(p.d===Math.min(d,dim(p.y,p.m)))out.push({name:b.name,amount:a,day:n})}}else out.push({name:b.name,amount:r2(a/2),day:null})}return out}
 function compute(amount,k,override){
   amount=r2(Math.max(0,Number(amount)||0));
   const st=S.settings,P=merge(st.rules,override&&override.rules),paidOff=override&&override.cardPaidOff!=null?override.cardPaidOff:!!st.cardPaidOff;
   const[ws,we]=windowOf(k),notes=[],pc=x=>r2(amount*(Number(P[x])||0)/100),sum=l=>r2(l.reduce((a,b)=>a+b.amount,0));
-  const tdB=billsIn('td',ws,we),kB=billsIn('koho',ws,we),cB=billsIn('card',ws,we),tdT=sum(tdB),kT=sum(kB),cT=sum(cB);
+  const cards=cardsList(),tdB=billsIn('td',ws,we),kB=billsIn('koho',ws,we),cB=cards.flatMap(c=>billsIn('card:'+c.id,ws,we)),tdT=sum(tdB),kT=sum(kB),cT=sum(cB);
   let td=Math.max(pc('tdPct'),Number(P.tdMin)||0,tdT),koho=Math.max(pc('kohoPct'),Number(P.kohoMin)||0,kT);
   if(td>pc('tdPct')+.004)notes.push(st.accounts.td+' gets '+money.format(td)+' (more than '+P.tdPct+'%) so its bills are covered.');
   if(koho>pc('kohoPct')+.004)notes.push(st.accounts.koho+' gets '+money.format(koho)+' (more than '+P.kohoPct+'%) so its bills are covered.');
   if(td+koho>amount){notes.push('This cheque is '+money.format(r2(td+koho-amount))+' short of the bills before the next one.');koho=Math.min(koho,amount);td=Math.max(0,amount-koho)}
   td=r2(td);koho=r2(koho);
-  let card=paidOff?0:pc('cardPct'),extra=0;
-  const bal=num(st.cardBalance);
-  if(!paidOff&&bal!=null){const cap=r2(Math.max(0,bal)+cT);if(card>cap){extra=r2(card-cap);card=cap;notes.push('The card only needs '+money.format(cap)+', so the extra goes to savings.')}}
+  /* The card share is shared between the cards in proportion to what each still needs (balance owed + its bills before the next cheque). */
+  let card=paidOff?0:pc('cardPct'),extra=0,parts=[];
+  if(!paidOff){
+    const caps=cards.map(c=>{const ow=cardOwed(c),bl=sum(billsIn('card:'+c.id,ws,we));return{id:c.id,name:c.name,bills:bl,cap:ow==null?null:r2(ow+bl)}});
+    if(!caps.length)parts=card>0?[{id:'card',name:'Credit card',amount:card,bills:0}]:[];
+    else if(caps.some(c=>c.cap==null))parts=caps.map(c=>({id:c.id,name:c.name,bills:c.bills,amount:r2(card/caps.length)}));
+    else{const tot=r2(caps.reduce((a,c)=>a+c.cap,0));if(card>tot){extra=r2(card-tot);card=tot;notes.push(tot?'Your cards only need '+money.format(tot)+', so the extra goes to savings.':'Your cards are paid off, so their share goes to savings.')}
+      parts=caps.map(c=>({id:c.id,name:c.name,bills:c.bills,amount:tot?r2(card*c.cap/tot):0}))}
+  }
+  const fixParts=total=>{const s0=r2(parts.reduce((a,p)=>a+p.amount,0));if(!parts.length)return;if(s0>0&&Math.abs(s0-total)>.004){parts.forEach(p=>p.amount=r2(p.amount*total/s0))}const d=r2(total-parts.reduce((a,p)=>a+p.amount,0));if(d)parts[parts.length-1].amount=r2(parts[parts.length-1].amount+d)};
+  fixParts(card);
   let savings=r2(pc('savingsPct')+(paidOff?pc('cardPct'):0)+extra),chq=r2(amount-td-koho-card-savings);
-  if(chq<-.004){let gap=-chq;const fs=Math.min(gap,savings);savings=r2(savings-fs);gap-=fs;const fc=Math.min(gap,card);card=r2(card-fc);notes.push('Savings'+(fc?' and the card':'')+' got less this time so the bills fit.');chq=r2(amount-td-koho-card-savings)}
-  return{amount,k,td,koho,card,savings,chq,tdBills:tdB,kohoBills:kB,cardBills:cB,tdBillTotal:tdT,kohoBillTotal:kT,cardBillTotal:cT,notes,window:[ws,we]};
+  if(chq<-.004){let gap=-chq;const fs=Math.min(gap,savings);savings=r2(savings-fs);gap-=fs;const fc=Math.min(gap,card);card=r2(card-fc);fixParts(card);notes.push('Savings'+(fc?' and the cards':'')+' got less this time so the bills fit.');chq=r2(amount-td-koho-card-savings)}
+  return{amount,k,td,koho,card,cards:parts.filter(p=>p.amount>0),savings,chq,tdBills:tdB,kohoBills:kB,cardBills:cB,tdBillTotal:tdT,kohoBillTotal:kT,cardBillTotal:cT,notes,window:[ws,we]};
 }
 /* ---------- derived ---------- */
 const chequeDoc=k=>S.cheques.find(c=>c.id===chequeId(k));
@@ -316,9 +332,10 @@ const chip=(t,c)=>'<span class="chip '+c+'">'+esc(t)+'</span>';
 const acctName=k=>S.settings.accounts[k]||k;
 function legendRows(sp){
   if(!sp)return'<p class="muted small">Add shifts and set your hourly rate to see where the next cheque goes.</p>';
-  const rows=KEYS.map(k=>({k,a:sp[k]})).filter(r=>r.a>0);
-  return'<div class="route" role="img" aria-label="Split of '+esc(money.format(sp.amount))+'">'+rows.map(r=>'<span style="width:'+(r.a/sp.amount*100)+'%;background:'+COLOR[r.k]+'"></span>').join('')+'</div>'+
-    rows.map(r=>'<div class="row"><span class="sw" style="background:'+COLOR[r.k]+'"></span><span>'+esc(acctName(r.k))+' <span class="muted small">· '+esc(r.k==='chq'?'spending money':ROLE[r.k].toLowerCase())+'</span></span><b class="num">'+esc(money.format(r.a))+'</b></div>').join('');
+  const rows=[];for(const k of KEYS){if(k==='card'){cardParts(sp).forEach((p,i)=>rows.push({c:COLOR.card,o:1-i*.22,n:p.name,r:'credit card',a:p.amount}))}else rows.push({c:COLOR[k],o:1,n:acctName(k),r:k==='chq'?'spending money':ROLE[k].toLowerCase(),a:sp[k]})}
+  const rs=rows.filter(r=>r.a>0);
+  return'<div class="route" role="img" aria-label="Split of '+esc(money.format(sp.amount))+'">'+rs.map(r=>'<span style="width:'+(r.a/sp.amount*100)+'%;background:'+r.c+';opacity:'+r.o+'"></span>').join('')+'</div>'+
+    rs.map(r=>'<div class="row"><span class="sw" style="background:'+r.c+';opacity:'+r.o+'"></span><span>'+esc(r.n)+' <span class="muted small">· '+esc(r.r)+'</span></span><b class="num">'+esc(money.format(r.a))+'</b></div>').join('');
 }
 function renderHero(){
   const t=today(),k=nextUnpaidK(),e=expectedFor(k),pd=payday(k),la=latestActual();
@@ -332,13 +349,13 @@ function renderHero(){
   $('#hero-sub').textContent=sub;
   $('#hero-legend').innerHTML=legendRows(e.net>0?compute(e.net,k):null);
   const {k:ck,w}=spendWindow(),sp=splitFor(ck),spent=spentIn(w[0],w[1]),left=sp?r2(sp.chq-spent.tot):null;
-  const ce=expectedFor(nextK(t)),sv=savingsTotal(),goal=Number(S.settings.savingsGoal)||0,bal=num(S.settings.cardBalance);
+  const ce=expectedFor(nextK(t)),sv=savingsTotal(),goal=Number(S.settings.savingsGoal)||0,cs=cardsList(),owed=cs.map(c=>({n:c.name,o:cardOwed(c)})),known=owed.filter(x=>x.o!=null),bal=known.length?r2(known.reduce((a,x)=>a+x.o,0)):null;
   const H=(l,v,s,c)=>'<div class="head"><span class="l">'+esc(l)+'</span><b class="'+(c||'')+'">'+v+'</b><span class="s">'+esc(s)+'</span></div>';
   $('#heads').innerHTML=
     H('Left to spend',left==null?'—':esc(money.format(left)),left==null?'Shows once a cheque is split':'Until '+fMD(w[1]),left==null?'':left<0?'bad':left<50?'warn':'good')+
     H('Hours this period',esc(String(ce.hours)),ce.count+' shift'+(ce.count===1?'':'s')+' · '+fMD(ce.periodStart)+'–'+fMD(ce.periodEnd))+
     H('Savings',esc(money.format(sv)),goal?Math.round(Math.min(100,sv/goal*100))+'% of '+money.format(goal):'No goal set',sv>0?'good':'')+
-    H(acctName('card'),S.settings.cardPaidOff?'Paid off':bal==null?'—':esc(money.format(bal)),S.settings.cardPaidOff?'Card share goes to savings':bal==null?'Set the balance in Settings':'Balance you entered');
+    H('Credit cards owed',S.settings.cardPaidOff?'Paid off':bal==null?'—':esc(money.format(bal)),S.settings.cardPaidOff?'Card share goes to savings':bal==null?'Add your cards in Settings':owed.map(x=>x.n+' '+(x.o==null?'?':money.format(x.o))).join(' · '),bal?'warn':'');
 }
 function renderTodo(){
   const el=$('#todo'),t=today(),k=nextUnpaidK(),pd=payday(k),e=expectedFor(k),la=latestActual();
@@ -353,11 +370,12 @@ function renderTodo(){
   }
   if(la){
     const lk=kOfId(la.id),sp=la.split||compute(la.actual.amount,lk),m=la.moved||{};
-    const rows=['td','koho','card','savings'].filter(x=>sp[x]>0);
-    const n=rows.filter(x=>m[x]).length;
+    const rows=[];if(sp.td>0)rows.push({x:'td',to:acctName('td'),a:sp.td,c:COLOR.td,o:1,role:ROLE.td,b:sp.tdBillTotal});if(sp.koho>0)rows.push({x:'koho',to:acctName('koho'),a:sp.koho,c:COLOR.koho,o:1,role:ROLE.koho,b:sp.kohoBillTotal});
+    cardParts(sp).forEach((p,i)=>{if(p.amount>0)rows.push({x:'card:'+p.id,to:p.name,a:p.amount,c:COLOR.card,o:1-i*.22,role:'Credit card payment',b:p.bills})});if(sp.savings>0)rows.push({x:'savings',to:acctName('savings'),a:sp.savings,c:COLOR.save||COLOR.savings,o:1,role:ROLE.savings,b:0});
+    const n=rows.filter(r=>m[r.x]||(r.x==='card:card'&&m.card)).length;
     h+='<p class="small muted">From your <b>'+esc(fWMD(payday(lk)))+'</b> cheque of '+esc(money.format(la.actual.amount))+'. '+(n===rows.length?'Everything is moved.':'Tick each transfer once it\'s sent.')+'</p><div class="list">';
-    for(const x of rows){const done=!!m[x];h+='<div class="move'+(done?' done':'')+'"><span class="bar" style="background:'+COLOR[x]+'"></span><div><b>'+esc(acctName('chq'))+' → '+esc(acctName(x))+'</b><div class="small muted">'+esc(ROLE[x])+((x==='td'&&sp.tdBillTotal)||(x==='koho'&&sp.kohoBillTotal)?' · '+esc(money.format(x==='td'?sp.tdBillTotal:sp.kohoBillTotal))+' of it is for bills':'')+'</div></div><span class="a">'+esc(money.format(sp[x]))+'</span>'+
-      '<button type="button" class="tick" data-a="move" data-id="'+esc(la.id)+'" data-x="'+x+'" aria-pressed="'+done+'">'+(done?'✓ Sent':'Mark as sent')+'</button></div>'}
+    for(const r of rows){const done=!!m[r.x];h+='<div class="move'+(done?' done':'')+'"><span class="bar" style="background:'+r.c+';opacity:'+r.o+'"></span><div><b>'+esc(acctName('chq'))+' → '+esc(r.to)+'</b><div class="small muted">'+esc(r.role)+(r.b?' · '+esc(money.format(r.b))+' of it is for bills':'')+'</div></div><span class="a">'+esc(money.format(r.a))+'</span>'+
+      '<button type="button" class="tick" data-a="move" data-id="'+esc(la.id)+'" data-x="'+esc(r.x)+'" aria-pressed="'+done+'">'+(done?'✓ Sent':'Mark as sent')+'</button></div>'}
     h+='<div class="move"><span class="bar" style="background:'+COLOR.chq+'"></span><div><b>Stays in '+esc(acctName('chq'))+'</b><div class="small muted">Spending money until '+esc(fMD(payday(lk+1)-1))+'</div></div><span class="a">'+esc(money.format(sp.chq))+'</span></div></div>';
     if(sp.notes&&sp.notes.length)h+='<div class="banner">'+sp.notes.map(esc).join(' ')+'</div>';
     h+='<p><button class="lk d" type="button" data-a="unconfirm" data-id="'+esc(la.id)+'">Undo this deposit</button></p>';
@@ -397,16 +415,16 @@ function renderSpending(){
   $('#exp-list').innerHTML='<h3>This period</h3>'+(ex.length?'<div class="list">'+ex.map(e=>'<div class="it"><div><b>'+esc(cn(e.cat))+'</b> <span class="muted">'+esc(fMD(dayNum(e.date)))+'</span>'+(e.note?'<div class="m">'+esc(e.note)+'</div>':'')+'</div><span class="a">'+esc(money.format(e.amount))+'</span><div class="acts"><button class="lk d" type="button" data-a="del-exp" data-id="'+esc(e.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty" style="margin-top:8px">Nothing spent yet this period.</div>');
 }
 function renderBills(){
-  $('#bf-from').innerHTML=['td','koho','card'].map(x=>'<option value="'+x+'">'+esc(acctName(x))+'</option>').join('');
-  const bs=S.bills.slice().sort((a,b)=>(a.from||'').localeCompare(b.from||'')||(Number(a.day)||99)-(Number(b.day)||99));
+  $('#bf-from').innerHTML=['td','koho'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(fromName(x))+'</option>').join('');
+  const bs=S.bills.slice().sort((a,b)=>fromOf(a).localeCompare(fromOf(b))||(Number(a.day)||99)-(Number(b.day)||99));
   const tot=r2(bs.reduce((a,b)=>a+billMonthly(b),0));
-  $('#bill-list').innerHTML=bs.length?'<div class="list">'+bs.map(b=>'<div class="it"><div><b>'+esc(b.name)+'</b> '+chip(acctName(b.from||'td'),'c-mut')+'<div class="m">'+(Number(b.day)?'Due on the '+esc(b.day)+(['th','st','nd','rd'][(Number(b.day)%100-20)%10]||['th','st','nd','rd'][Number(b.day)%100]||'th'):'Spread across both cheques')+'</div></div><span class="a">'+esc(money.format(billMonthly(b)))+'<div class="m">a month</div></span><div class="acts"><button class="lk" type="button" data-a="edit-bill" data-id="'+esc(b.id)+'">Edit</button><button class="lk d" type="button" data-a="del-bill" data-id="'+esc(b.id)+'">Delete</button></div></div>').join('')+'</div><p class="small"><b class="num">'+esc(money.format(tot))+'</b> <span class="muted">a month in bills</span></p>':'<div class="empty">No bills yet.</div>';
+  $('#bill-list').innerHTML=bs.length?'<div class="list">'+bs.map(b=>'<div class="it"><div><b>'+esc(b.name)+'</b> '+chip(fromName(fromOf(b)),'c-mut')+'<div class="m">'+(Number(b.day)?'Due on the '+esc(b.day)+(['th','st','nd','rd'][(Number(b.day)%100-20)%10]||['th','st','nd','rd'][Number(b.day)%100]||'th'):'Spread across both cheques')+'</div></div><span class="a">'+esc(money.format(billMonthly(b)))+'<div class="m">a month</div></span><div class="acts"><button class="lk" type="button" data-a="edit-bill" data-id="'+esc(b.id)+'">Edit</button><button class="lk d" type="button" data-a="del-bill" data-id="'+esc(b.id)+'">Delete</button></div></div>').join('')+'</div><p class="small"><b class="num">'+esc(money.format(tot))+'</b> <span class="muted">a month in bills</span></p>':'<div class="empty">No bills yet.</div>';
 }
 function renderRules(){
   const st=S.settings,P=S.plan||Object.assign({},st.rules),po=S.plan?S.planPaid:!!st.cardPaidOff;
   const sl=(key,label,max)=>'<div class="sl"><div class="t"><label for="rl-'+key+'">'+esc(label)+'</label><b class="num" id="rv-'+key+'">'+P[key]+'%</b></div><input type="range" id="rl-'+key+'" data-key="'+key+'" min="0" max="'+max+'" step="1" value="'+(Number(P[key])||0)+'"></div>';
   $('#rule-sliders').innerHTML=sl('tdPct','To '+acctName('td')+' (fixed bills)',40)+sl('kohoPct','To '+acctName('koho')+' (subscriptions)',20)+(po?'':sl('cardPct','To '+acctName('card'),60))+sl('savingsPct','To '+acctName('savings'),80)+
-    '<label class="fl" style="flex-direction:row"><span><input type="checkbox" id="rl-paid" '+(po?'checked':'')+' style="width:auto;min-height:0;margin-right:8px">The card is paid off (its share goes to savings)</span></label>'+
+    '<label class="fl" style="flex-direction:row"><span><input type="checkbox" id="rl-paid" '+(po?'checked':'')+' style="width:auto;min-height:0;margin-right:8px">The cards are paid off (their share goes to savings)</span></label>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn p" type="button" data-a="rules-save"'+(S.plan?'':' disabled')+'>Save these rules</button>'+(S.plan?'<button class="btn q" type="button" data-a="rules-reset">Reset</button>':'')+'</div>';
   renderRulePreview();
 }
@@ -422,10 +440,13 @@ function renderSettings(){
   $('#pf-rate').value=st.rate==null?'':st.rate;$('#pf-from').value='';$('#pf-vac').value=st.vacPct;$('#pf-ded').value=st.deductPct;$('#pf-lag').value=String(Number(st.lagHalf)?1:0);$('#pf-wk').value=st.weekendEarly?'1':'0';
   const rh=(st.rates||[]).slice().sort((a,b)=>a.from<b.from?-1:1);
   $('#rate-hist').textContent=rh.length?'Rate history: '+rh.map(r=>money.format(r.rate)+' from '+fMD(dayNum(r.from))+', '+r.from.slice(0,4)).join(' · '):'Set a start date to keep a rate history (older shifts keep their old rate).';
-  $('#acct-names').innerHTML=KEYS.map(x=>'<label class="fl">'+esc(ROLE[x])+'<input type="text" id="an-'+x+'" maxlength="30" value="'+esc(acctName(x))+'"></label>').join('');
-  $('#gf-card').value=st.cardBalance==null?'':st.cardBalance;$('#gf-save').value=st.savingsStart||0;$('#gf-goal').value=st.savingsGoal||0;
+  $('#acct-names').innerHTML=KEYS.filter(x=>x!=='card').map(x=>'<label class="fl">'+esc(ROLE[x])+'<input type="text" id="an-'+x+'" list="bank-list" maxlength="30" value="'+esc(acctName(x))+'"></label>').join('');
+  if(!S.cardDraft)S.cardDraft=cardsList().map(c=>({id:c.id,name:c.name,balance:c.balance,asOf:c.asOf||'',owed:cardOwed(c)}));renderCardEdit();$('#gf-save').value=st.savingsStart||0;$('#gf-goal').value=st.savingsGoal||0;
   if(!S.catDraft)S.catDraft=(st.categories||[]).map(c=>Object.assign({},c));
   $('#cat-edit').innerHTML=S.catDraft.map((c,i)=>'<label class="fl">Name<input type="text" data-ci="'+i+'" data-f="name" maxlength="30" value="'+esc(c.name)+'"></label><label class="fl">Budget ($)<input type="number" data-ci="'+i+'" data-f="budget" min="0" step="5" inputmode="decimal" value="'+esc(c.budget||0)+'"></label><button class="lk d" type="button" data-a="cat-del" data-i="'+i+'" style="align-self:center">Remove</button>').join('');
+}
+function renderCardEdit(){
+  $('#card-edit').innerHTML=S.cardDraft.length?S.cardDraft.map((c,i)=>'<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:end"><label class="fl">Card<input type="text" list="bank-list" data-di="'+i+'" data-f="name" maxlength="30" value="'+esc(c.name)+'"></label><label class="fl">Owed now ($)<input type="number" data-di="'+i+'" data-f="owed" min="0" step="0.01" inputmode="decimal" value="'+esc(c.owed==null?'':c.owed)+'"></label><button class="lk d" type="button" data-a="card-del" data-i="'+i+'" style="align-self:center">Remove</button></div>').join(''):'<p class="small muted">No cards yet. Add each card you owe money on.</p>';
 }
 function renderHistory(){
   const ks=new Set();for(const c of S.cheques)ks.add(kOfId(c.id));for(const s of S.shifts)ks.add(halfOf(dayNum(s.date))+(Number(S.settings.lagHalf)?1:0));
@@ -463,11 +484,12 @@ document.addEventListener('click',ev=>{
   else if(a==='edit-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;S.editShift=id;$('#sf-date').value=s.date;$('#sf-start').value=s.start;$('#sf-end').value=s.end;$('#sf-break').value=s.breakMin||0;$('#sf-note').value=s.note||'';$('#sf-save').textContent='Save shift';$('#sf-cancel').hidden=false;$('#sf-date').focus()}
   else if(a==='del-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;const old=strip(s);del('shifts',id);toast('Shift deleted',()=>put('shifts',id,old))}
   else if(a==='del-exp'){const e=S.expenses.find(x=>x.id===id);if(!e)return;const old=strip(e);del('expenses',id);toast('Expense deleted',()=>put('expenses',id,old))}
-  else if(a==='edit-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;S.editBill=id;$('#bf-name').value=x.name;$('#bf-amt').value=x.amount;$('#bf-day').value=x.day||'';$('#bf-from').value=x.from||'td';$('#bf-save').textContent='Save bill';$('#bf-cancel').hidden=false;$('#bf-name').focus()}
+  else if(a==='edit-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;S.editBill=id;$('#bf-name').value=x.name;$('#bf-amt').value=x.amount;$('#bf-day').value=x.day||'';$('#bf-from').value=fromOf(x);$('#bf-save').textContent='Save bill';$('#bf-cancel').hidden=false;$('#bf-name').focus()}
   else if(a==='del-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;const old=strip(x);del('bills',id);toast('Bill deleted',()=>put('bills',id,old))}
   else if(a==='rules-save'){if(!S.plan)return;const r={};for(const k of Object.keys(S.plan))r[k]=Number(S.plan[k])||0;saveSettings({rules:r,cardPaidOff:!!S.planPaid});S.plan=null;toast('Split rules saved');render()}
   else if(a==='rules-reset'){S.plan=null;renderRules()}
   else if(a==='cat-del'){S.catDraft.splice(Number(b.dataset.i),1);renderSettings()}
+  else if(a==='card-del'){S.cardDraft.splice(Number(b.dataset.i),1);renderCardEdit()}
 });
 $('#sf-cancel').onclick=()=>{S.editShift=null;$('#shift-form').reset();$('#sf-break').value=0;$('#sf-save').textContent='Add shift';$('#sf-cancel').hidden=true};
 $('#bf-cancel').onclick=()=>{S.editBill=null;$('#bill-form').reset();$('#bf-save').textContent='Add bill';$('#bf-cancel').hidden=true};
@@ -483,14 +505,20 @@ $('#rule-sliders').addEventListener('input',ev=>{const t=ev.target;if(!S.plan){S
 $('#pay-form').addEventListener('submit',ev=>{ev.preventDefault();const rate=num($('#pf-rate').value),from=$('#pf-from').value,st=S.settings,p={vacPct:num($('#pf-vac').value)||0,deductPct:num($('#pf-ded').value)||0,lagHalf:Number($('#pf-lag').value),weekendEarly:$('#pf-wk').value==='1'};
   if(rate!=null){p.rate=rate;if(from){const rs=(st.rates||[]).filter(r=>r.from!==from);rs.push({from,rate});p.rates=rs}}
   document.activeElement.blur();saveSettings(p);toast('Pay settings saved')});
-$('#acct-form').addEventListener('submit',ev=>{ev.preventDefault();const acc={};for(const x of KEYS)acc[x]=$('#an-'+x).value.trim()||DEFAULTS.accounts[x];document.activeElement.blur();saveSettings({accounts:acc,cardBalance:num($('#gf-card').value),savingsStart:num($('#gf-save').value)||0,savingsGoal:num($('#gf-goal').value)||0});toast('Accounts saved')});
+$('#cd-add').onclick=()=>{S.cardDraft.push({id:rid('k'),name:'',balance:null,asOf:'',owed:null});renderCardEdit();const ins=$('#card-edit').querySelectorAll('input[data-f=name]');ins.length&&ins[ins.length-1].focus()};
+$('#acct-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.di==null)return;const c=S.cardDraft[Number(t.dataset.di)];if(t.dataset.f==='name')c.name=t.value;else{c.owed=num(t.value);c.touched=true}});
+$('#acct-form').addEventListener('submit',ev=>{ev.preventDefault();const acc={};for(const x of KEYS)acc[x]=x==='card'?(S.settings.accounts.card||DEFAULTS.accounts.card):($('#an-'+x).value.trim()||DEFAULTS.accounts[x]);
+  /* a card's owed amount resets its starting balance from today; untouched cards keep their balance and history */
+  const cards=S.cardDraft.filter(c=>c.name.trim()).map(c=>c.touched?{id:c.id,name:c.name.trim(),balance:c.owed,asOf:isoOf(today())}:{id:c.id,name:c.name.trim(),balance:c.balance==null?null:c.balance,asOf:c.asOf||''});
+  document.activeElement.blur();S.cardDraft=null;saveSettings({accounts:acc,cards,cardBalance:null,savingsStart:num($('#gf-save').value)||0,savingsGoal:num($('#gf-goal').value)||0});toast('Accounts saved')});
 $('#cat-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.ci==null)return;const c=S.catDraft[Number(t.dataset.ci)];if(t.dataset.f==='name')c.name=t.value;else c.budget=num(t.value)||0});
 $('#cf-add').onclick=()=>{const n=$('#cf-name').value.trim();if(!n)return;S.catDraft.push({id:rid('c'),name:n,budget:num($('#cf-budget').value)||0});$('#cf-name').value='';$('#cf-budget').value='';document.activeElement.blur();renderSettings()};
 $('#cat-form').addEventListener('submit',ev=>{ev.preventDefault();const cats=S.catDraft.filter(c=>c.name.trim()).map(c=>({id:c.id,name:c.name.trim(),budget:Number(c.budget)||0}));document.activeElement.blur();S.catDraft=null;saveSettings({categories:cats});toast('Categories saved')});
 
 /* ---------- boot ---------- */
 function exampleData(){const t=today(),k=nextK(t),[ps,pe]=periodOf(k),[qs]=periodOf(k-1);const sh=[];let i=0;for(let n=qs;n<=pe&&i<12;n+=2){const w=parts(n).w;if(w===0||w===6)continue;sh.push({id:'x'+(i++),date:isoOf(n),start:'17:00',end:'21:30',breakMin:0,note:''})}
-  S.settings=merge(DEFAULTS,{rate:18.5,cardBalance:640,savingsStart:120,categories:DEFAULTS.categories.map((c,j)=>Object.assign({},c,{budget:[120,60,50,40,30,20][j]}))});
+  S.settings=merge(DEFAULTS,{rate:18.5,cards:[{id:'visa',name:'Visa',balance:640,asOf:''},{id:'mc',name:'Mastercard',balance:300,asOf:''}],savingsStart:120,categories:DEFAULTS.categories.map((c,j)=>Object.assign({},c,{budget:[120,60,50,40,30,20][j]}))});
+  S.cardDraft=null;S.catDraft=null;
   S.shifts=sh;S.bills=[{id:'b1',name:'Phone',amount:55,day:20,from:'td'},{id:'b2',name:'Music app',amount:11.99,day:null,from:'koho'}];
   const pk=k-1,e=expectedFor(pk);S.cheques=e.net?[{id:chequeId(pk),payday:isoOf(payday(pk)),actual:{amount:r2(e.net-3.2),confirmedAt:new Date().toISOString()},split:compute(r2(e.net-3.2),pk),moved:{td:new Date().toISOString()}}]:[];
   S.expenses=[{id:'e1',amount:23.4,cat:'groceries',date:isoOf(t),note:''},{id:'e2',amount:14,cat:'eating',date:isoOf(t-1),note:'Ramen'}]}
@@ -507,7 +535,7 @@ function start(){
       S.mode='db';const got={};const need=['base','shifts','cheques','bills','expenses'];
       const ready=n=>{got[n]=1;if(need.every(x=>got[x])){S.loaded=true;clearTimeout(timer)}render()};
       const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()};
-      refs.base.onSnapshot(s=>{S.settings=merge(DEFAULTS,s.exists?s.data():{});if(!s.exists)S.settings.categories=DEFAULTS.categories.slice();S.catDraft=null;ready('base')},err);
+      refs.base.onSnapshot(s=>{S.settings=merge(DEFAULTS,s.exists?s.data():{});if(!s.exists)S.settings.categories=DEFAULTS.categories.slice();S.catDraft=null;S.cardDraft=null;ready('base')},err);
       for(const c of ['shifts','cheques','bills','expenses'])refs[c].onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready(c)},err);
     });
   }).catch(e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()});
@@ -515,3 +543,4 @@ function start(){
 start();
 }
 </script>
+
