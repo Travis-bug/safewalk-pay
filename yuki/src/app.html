@@ -99,6 +99,7 @@ th{text-align:left;font-size:13px;color:var(--muted);font-weight:700;padding:8px
 td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line)}
 td.n,th.n{text-align:right;font-family:"Overpass Mono",monospace}
 footer{color:var(--muted);font-size:14px}
+.panel.compact{padding:14px 16px;gap:10px}.compact h3{font-size:20px;font-weight:800}.compact form.f{padding:10px;gap:8px}.compact .it{padding:7px 0}.compact .empty{padding:10px 12px;font-size:14px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:40;display:flex;gap:14px;align-items:center;max-width:calc(100% - 32px)}
 .toast button{background:none;border:0;color:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
@@ -131,12 +132,24 @@ footer{color:var(--muted);font-size:14px}
 </header>
 
 <nav class="jump" aria-label="Sections">
-  <a href="#todo">To do</a><a href="#shifts">Shifts</a><a href="#spending">Spending</a><a href="#bills">Bills</a><a href="#split">Split rules</a><a href="#settings">Settings</a><a href="#history">History</a>
+  <a href="#todo">To do</a><a href="#extra">Extra pay</a><a href="#shifts">Shifts</a><a href="#spending">Spending</a><a href="#bills">Bills</a><a href="#split">Split rules</a><a href="#settings">Settings</a><a href="#history">History</a>
 </nav>
 
 <div class="band"><main class="in">
   <div id="banners"></div>
   <section class="panel" id="todo" aria-labelledby="h-todo"></section>
+
+  <section class="panel compact" id="extra" aria-labelledby="h-extra">
+    <div class="ph"><div><h3 id="h-extra">Extra pay</h3><p class="muted small" id="extra-hint">Tips, bonuses, side jobs: anything on top of your cheque.</p></div><b class="num" id="extra-tot"></b></div>
+    <form class="f" id="extra-form">
+      <label class="fl">Amount<input type="number" id="xf-amt" min="0" step="0.01" inputmode="decimal" required></label>
+      <label class="fl">Date<input type="date" id="xf-date" required></label>
+      <label class="fl">From<input type="text" id="xf-from" maxlength="60" placeholder="e.g. Tips"></label>
+      <label class="fl">Goes to<select id="xf-to"></select></label>
+      <button class="btn p" type="submit">Add extra</button>
+    </form>
+    <div id="extra-list"></div>
+  </section>
 
   <section class="panel" id="shifts" aria-labelledby="h-shifts">
     <div class="ph"><div><h2 id="h-shifts">Shifts</h2><p class="muted small" id="shifts-hint"></p></div></div>
@@ -176,7 +189,7 @@ footer{color:var(--muted);font-size:14px}
   </section>
 
   <section class="panel" id="split" aria-labelledby="h-split">
-    <div class="ph"><div><h2 id="h-split">Split rules</h2><p class="muted small">How each cheque is shared out. Bill accounts always get at least what's due before the next cheque; whatever's left stays in chequing as spending money.</p></div></div>
+    <div class="ph"><div><h2 id="h-split">Split rules</h2><p class="muted small">How each cheque is shared out. Bill accounts always get at least what's due before the next cheque; whatever's left is spending money, kept in the account you pick in Settings.</p></div></div>
     <div class="cols"><div id="rule-sliders" style="display:grid;gap:12px"></div><div id="rule-preview"></div></div>
   </section>
 
@@ -200,6 +213,7 @@ footer{color:var(--muted);font-size:14px}
         <form class="f" id="acct-form" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
           <h3 style="grid-column:1/-1">Accounts and goals</h3>
           <div id="acct-names" style="display:contents"></div>
+          <label class="fl" style="grid-column:1/-1">Spending money lives in<select id="gf-spend"></select></label>
           <datalist id="bank-list"><option value="Scotia"><option value="RBC"><option value="CIBC"><option value="KOHO"></datalist>
           <div style="grid-column:1/-1;display:grid;gap:10px"><h3>Credit cards <span class="muted small">(what you owe on each)</span></h3><div id="card-edit" style="display:grid;gap:10px"></div><button class="btn q" type="button" id="cd-add" style="justify-self:start">Add a card</button></div>
           <label class="fl">Savings now ($)<input type="number" id="gf-save" min="0" step="0.01" inputmode="decimal"></label>
@@ -252,14 +266,17 @@ const merge=(a,b)=>{const o=Object.assign({},a||{});for(const k of Object.keys(b
 const KEYS=['chq','td','koho','card','savings'];
 const COLOR={chq:'var(--c-chq)',td:'var(--c-td)',koho:'var(--c-koho)',card:'var(--c-card)',savings:'var(--c-save)'};
 const ROLE={chq:'Pay lands here · spending money',td:'Fixed bills',koho:'Subscriptions',card:'Paying down the cards',savings:'Savings'};
+/* Spending money stays where pay lands (chq) or is moved to KOHO (spendAcct 'koho'). Bills can also be paid straight from where pay lands. */
+const spendIn=()=>S.settings.spendAcct==='koho'?'koho':'chq';
+const roleOf=k=>spendIn()==='koho'&&k==='chq'?'Pay lands here · bills paid from it':spendIn()==='koho'&&k==='koho'?'Spending money + subscriptions':ROLE[k];
 const DEFAULTS={
   rate:null,rates:[],vacPct:4,deductPct:10,lagHalf:1,weekendEarly:true,
   accounts:{chq:'Chequing',td:'TD',koho:'KOHO',card:'Credit cards',savings:'Savings'},
   rules:{tdPct:13,tdMin:0,kohoPct:5,kohoMin:0,cardPct:25,savingsPct:17},
-  cardPaidOff:false,cardBalance:null,cards:[],savingsStart:0,savingsGoal:1000,
+  spendAcct:'chq',cardPaidOff:false,cardBalance:null,cards:[],savingsStart:0,savingsGoal:1000,
   categories:[{id:'groceries',name:'Groceries',budget:0},{id:'eating',name:'Eating out',budget:0},{id:'transport',name:'Transport',budget:0},{id:'fun',name:'Fun',budget:0},{id:'personal',name:'Personal',budget:0},{id:'other',name:'Other',budget:0}]
 };
-const S={mode:'loading',loaded:false,settings:merge(DEFAULTS,{}),shifts:[],cheques:[],bills:[],expenses:[],editShift:null,editBill:null,cardDraft:null,draftAmt:'',confirmFor:null,catDraft:null,plan:null};
+const S={mode:'loading',loaded:false,settings:merge(DEFAULTS,{}),shifts:[],extras:[],cheques:[],bills:[],expenses:[],editShift:null,editBill:null,cardDraft:null,draftAmt:'',confirmFor:null,catDraft:null,plan:null};
 let refs=null;
 
 /* ---------- pay engine: twice-a-month paydays (15th and last day) ---------- */
@@ -284,10 +301,10 @@ function expectedFor(k){
 }
 /* ---------- credit cards: settings.cards = [{id,name,balance,asOf}] (older pages kept one cardBalance) ---------- */
 function cardsList(){const st=S.settings;let cs=Array.isArray(st.cards)?st.cards.filter(c=>c&&c.id):[];if(!cs.length&&num(st.cardBalance)!=null)cs=[{id:'card',name:'Credit card',balance:num(st.cardBalance),asOf:''}];return cs}
-function cardPaidSince(c){let t=0;for(const ch of S.cheques){if(!hasActual(ch)||!ch.moved||!ch.split||!Array.isArray(ch.split.cards))continue;const at=ch.moved['card:'+c.id];if(!at||(c.asOf&&String(at).slice(0,10)<c.asOf))continue;const p=ch.split.cards.find(x=>x.id===c.id);if(p)t+=Number(p.amount)||0}return r2(t)}
+function cardPaidSince(c){let t=0;for(const ch of S.cheques){if(!hasActual(ch)||!ch.moved||!ch.split||!Array.isArray(ch.split.cards))continue;const at=ch.moved['card:'+c.id];if(!at||(c.asOf&&String(at).slice(0,10)<c.asOf))continue;const p=ch.split.cards.find(x=>x.id===c.id);if(p)t+=Number(p.amount)||0}for(const x of S.extras){if(x.to!=='card:'+c.id||(c.asOf&&x.date<c.asOf))continue;t+=Number(x.amount)||0}return r2(t)}
 function cardOwed(c){const b=num(c.balance);return b==null?null:r2(Math.max(0,b-cardPaidSince(c)))}
 function fromOf(b){const f=b.from||'td';if(f==='card'){const c=cardsList()[0];return'card:'+(c?c.id:'card')}return f}
-function fromName(f){if(f.slice(0,5)==='card:'){const c=cardsList().find(x=>'card:'+x.id===f);return c?c.name:'Credit card'}return acctName(f)}
+function fromName(f){if(f==='chq')return acctName('chq');if(f.slice(0,5)==='card:'){const c=cardsList().find(x=>'card:'+x.id===f);return c?c.name:'Credit card'}return acctName(f)}
 function cardParts(sp){if(!sp)return[];if(Array.isArray(sp.cards))return sp.cards;return sp.card>0?[{id:'card',name:'Credit card',amount:sp.card,bills:sp.cardBillTotal||0}]:[]}
 /* ---------- split engine ---------- */
 function billMonthly(b){return b&&b.amount!=null&&b.amount!==''?r2(b.amount):0}
@@ -296,11 +313,12 @@ function compute(amount,k,override){
   amount=r2(Math.max(0,Number(amount)||0));
   const st=S.settings,P=merge(st.rules,override&&override.rules),paidOff=override&&override.cardPaidOff!=null?override.cardPaidOff:!!st.cardPaidOff;
   const[ws,we]=windowOf(k),notes=[],pc=x=>r2(amount*(Number(P[x])||0)/100),sum=l=>r2(l.reduce((a,b)=>a+b.amount,0));
-  const cards=cardsList(),tdB=billsIn('td',ws,we),kB=billsIn('koho',ws,we),cB=cards.flatMap(c=>billsIn('card:'+c.id,ws,we)),tdT=sum(tdB),kT=sum(kB),cT=sum(cB);
+  const cards=cardsList(),chqB=billsIn('chq',ws,we),chqT=sum(chqB),tdB=billsIn('td',ws,we),kB=billsIn('koho',ws,we),cB=cards.flatMap(c=>billsIn('card:'+c.id,ws,we)),tdT=sum(tdB),kT=sum(kB),cT=sum(cB);
   let td=Math.max(pc('tdPct'),Number(P.tdMin)||0,tdT),koho=Math.max(pc('kohoPct'),Number(P.kohoMin)||0,kT);
   if(td>pc('tdPct')+.004)notes.push(st.accounts.td+' gets '+money.format(td)+' (more than '+P.tdPct+'%) so its bills are covered.');
   if(koho>pc('kohoPct')+.004)notes.push(st.accounts.koho+' gets '+money.format(koho)+' (more than '+P.kohoPct+'%) so its bills are covered.');
-  if(td+koho>amount){notes.push('This cheque is '+money.format(r2(td+koho-amount))+' short of the bills before the next one.');koho=Math.min(koho,amount);td=Math.max(0,amount-koho)}
+  if(chqT)notes.push(money.format(chqT)+' stays in '+acctName('chq')+' for '+chqB.map(b=>b.name).join(', ')+'.');
+  if(td+koho+chqT>amount){notes.push('This cheque is '+money.format(r2(td+koho+chqT-amount))+' short of the bills before the next one.');const room=Math.max(0,amount-chqT);koho=Math.min(koho,room);td=Math.max(0,room-koho)}
   td=r2(td);koho=r2(koho);
   /* The card share is shared between the cards in proportion to what each still needs (balance owed + its bills before the next cheque). */
   let card=paidOff?0:pc('cardPct'),extra=0,parts=[];
@@ -314,8 +332,10 @@ function compute(amount,k,override){
   const fixParts=total=>{const s0=r2(parts.reduce((a,p)=>a+p.amount,0));if(!parts.length)return;if(s0>0&&Math.abs(s0-total)>.004){parts.forEach(p=>p.amount=r2(p.amount*total/s0))}const d=r2(total-parts.reduce((a,p)=>a+p.amount,0));if(d)parts[parts.length-1].amount=r2(parts[parts.length-1].amount+d)};
   fixParts(card);
   let savings=r2(pc('savingsPct')+(paidOff?pc('cardPct'):0)+extra),chq=r2(amount-td-koho-card-savings);
-  if(chq<-.004){let gap=-chq;const fs=Math.min(gap,savings);savings=r2(savings-fs);gap-=fs;const fc=Math.min(gap,card);card=r2(card-fc);fixParts(card);notes.push('Savings'+(fc?' and the cards':'')+' got less this time so the bills fit.');chq=r2(amount-td-koho-card-savings)}
-  return{amount,k,td,koho,card,cards:parts.filter(p=>p.amount>0),savings,chq,tdBills:tdB,kohoBills:kB,cardBills:cB,tdBillTotal:tdT,kohoBillTotal:kT,cardBillTotal:cT,notes,window:[ws,we]};
+  if(chq<chqT-.004){let gap=r2(chqT-chq);const fs=Math.min(gap,savings);savings=r2(savings-fs);gap-=fs;const fc=Math.min(gap,card);card=r2(card-fc);fixParts(card);notes.push('Savings'+(fc?' and the cards':'')+' got less this time so the bills fit.');chq=r2(amount-td-koho-card-savings)}
+  const spend=r2(Math.max(0,chq-chqT)),sa=spendIn(),kohoSubs=koho;
+  if(sa==='koho'){koho=r2(koho+spend);chq=r2(chq-spend)}
+  return{amount,k,td,koho,kohoSubs,spend,spendAcct:sa,chqBills:chqB,chqBillTotal:chqT,card,cards:parts.filter(p=>p.amount>0),savings,chq,tdBills:tdB,kohoBills:kB,cardBills:cB,tdBillTotal:tdT,kohoBillTotal:kT,cardBillTotal:cT,notes,window:[ws,we]};
 }
 /* ---------- derived ---------- */
 const chequeDoc=k=>S.cheques.find(c=>c.id===chequeId(k));
@@ -323,7 +343,10 @@ const hasActual=c=>c&&c.actual&&c.actual.amount!=null;
 function latestActual(){return S.cheques.filter(hasActual).sort((a,b)=>a.id<b.id?1:-1)[0]||null}
 function nextUnpaidK(){const t=today();let k=nextK(t-3);for(let i=0;i<6;i++,k++){if(!hasActual(chequeDoc(k)))return k}return nextK(t)}
 function splitFor(k){const c=chequeDoc(k);if(hasActual(c))return c.split||compute(c.actual.amount,k);const e=expectedFor(k);return e.net>0?compute(e.net,k):null}
-function savingsTotal(){let t=Number(S.settings.savingsStart)||0;for(const c of S.cheques)if(hasActual(c)&&c.moved&&c.moved.savings&&c.split)t+=Number(c.split.savings)||0;return r2(t)}
+const spendOf=sp=>sp?(sp.spend!=null?sp.spend:sp.chq):0;
+function savingsTotal(){let t=Number(S.settings.savingsStart)||0;for(const c of S.cheques)if(hasActual(c)&&c.moved&&c.moved.savings&&c.split)t+=Number(c.split.savings)||0;for(const x of S.extras)if(x.to==='savings')t+=Number(x.amount)||0;return r2(t)}
+function extraIn(ws,we,to){let t=0;for(const x of S.extras){const n=dayNum(x.date);if(n<ws||n>we||(to&&x.to!==to))continue;t+=Number(x.amount)||0}return r2(t)}
+const extraTo=to=>to==='chq'?acctName(spendIn())+' (spending money)':to==='savings'?acctName('savings'):fromName(to||'chq');
 function spendWindow(){const k=curK(today());return{k,w:windowOf(k)}}
 function spentIn(ws,we){const by={};let tot=0;for(const e of S.expenses){const n=dayNum(e.date);if(n<ws||n>we)continue;by[e.cat]=r2((by[e.cat]||0)+Number(e.amount||0));tot+=Number(e.amount||0)}return{by,tot:r2(tot)}}
 
@@ -332,7 +355,7 @@ const chip=(t,c)=>'<span class="chip '+c+'">'+esc(t)+'</span>';
 const acctName=k=>S.settings.accounts[k]||k;
 function legendRows(sp){
   if(!sp)return'<p class="muted small">Add shifts and set your hourly rate to see where the next cheque goes.</p>';
-  const rows=[];for(const k of KEYS){if(k==='card'){cardParts(sp).forEach((p,i)=>rows.push({c:COLOR.card,o:1-i*.22,n:p.name,r:'credit card',a:p.amount}))}else rows.push({c:COLOR[k],o:1,n:acctName(k),r:k==='chq'?'spending money':ROLE[k].toLowerCase(),a:sp[k]})}
+  const rows=[];for(const k of KEYS){if(k==='card'){cardParts(sp).forEach((p,i)=>rows.push({c:COLOR.card,o:1-i*.22,n:p.name,r:'credit card',a:p.amount}))}else rows.push({c:COLOR[k],o:1,n:acctName(k),r:k==='chq'?(sp.spendAcct==='koho'?'kept for bills':'spending money'):k==='koho'&&sp.spendAcct==='koho'?'spending money + subscriptions':ROLE[k].toLowerCase(),a:sp[k]})}
   const rs=rows.filter(r=>r.a>0);
   return'<div class="route" role="img" aria-label="Split of '+esc(money.format(sp.amount))+'">'+rs.map(r=>'<span style="width:'+(r.a/sp.amount*100)+'%;background:'+r.c+';opacity:'+r.o+'"></span>').join('')+'</div>'+
     rs.map(r=>'<div class="row"><span class="sw" style="background:'+r.c+';opacity:'+r.o+'"></span><span>'+esc(r.n)+' <span class="muted small">· '+esc(r.r)+'</span></span><b class="num">'+esc(money.format(r.a))+'</b></div>').join('');
@@ -348,11 +371,11 @@ function renderHero(){
   else sub='Estimated from '+e.count+' shift'+(e.count>1?'s':'')+' ('+e.hours+' h) worked '+fMD(e.periodStart)+'–'+fMD(e.periodEnd)+', after '+S.settings.deductPct+'% off. Payday is '+rel(pd)+'.'+(e.partial?' More shifts may still be added.':'');
   $('#hero-sub').textContent=sub;
   $('#hero-legend').innerHTML=legendRows(e.net>0?compute(e.net,k):null);
-  const {k:ck,w}=spendWindow(),sp=splitFor(ck),spent=spentIn(w[0],w[1]),left=sp?r2(sp.chq-spent.tot):null;
+  const {k:ck,w}=spendWindow(),sp=splitFor(ck),spent=spentIn(w[0],w[1]),left=sp?r2(spendOf(sp)+extraIn(w[0],w[1],'chq')-spent.tot):null;
   const ce=expectedFor(nextK(t)),sv=savingsTotal(),goal=Number(S.settings.savingsGoal)||0,cs=cardsList(),owed=cs.map(c=>({n:c.name,o:cardOwed(c)})),known=owed.filter(x=>x.o!=null),bal=known.length?r2(known.reduce((a,x)=>a+x.o,0)):null;
   const H=(l,v,s,c)=>'<div class="head"><span class="l">'+esc(l)+'</span><b class="'+(c||'')+'">'+v+'</b><span class="s">'+esc(s)+'</span></div>';
   $('#heads').innerHTML=
-    H('Left to spend',left==null?'—':esc(money.format(left)),left==null?'Shows once a cheque is split':'Until '+fMD(w[1]),left==null?'':left<0?'bad':left<50?'warn':'good')+
+    H('Left to spend',left==null?'—':esc(money.format(left)),left==null?'Shows once a cheque is split':'In '+acctName(sp&&sp.spendAcct||spendIn())+' until '+fMD(w[1]),left==null?'':left<0?'bad':left<50?'warn':'good')+
     H('Hours this period',esc(String(ce.hours)),ce.count+' shift'+(ce.count===1?'':'s')+' · '+fMD(ce.periodStart)+'–'+fMD(ce.periodEnd))+
     H('Savings',esc(money.format(sv)),goal?Math.round(Math.min(100,sv/goal*100))+'% of '+money.format(goal):'No goal set',sv>0?'good':'')+
     H('Credit cards owed',S.settings.cardPaidOff?'Paid off':bal==null?'—':esc(money.format(bal)),S.settings.cardPaidOff?'Card share goes to savings':bal==null?'Add your cards in Settings':owed.map(x=>x.n+' '+(x.o==null?'?':money.format(x.o))).join(' · '),bal?'warn':'');
@@ -370,13 +393,14 @@ function renderTodo(){
   }
   if(la){
     const lk=kOfId(la.id),sp=la.split||compute(la.actual.amount,lk),m=la.moved||{};
-    const rows=[];if(sp.td>0)rows.push({x:'td',to:acctName('td'),a:sp.td,c:COLOR.td,o:1,role:ROLE.td,b:sp.tdBillTotal});if(sp.koho>0)rows.push({x:'koho',to:acctName('koho'),a:sp.koho,c:COLOR.koho,o:1,role:ROLE.koho,b:sp.kohoBillTotal});
+    const rows=[];if(sp.td>0)rows.push({x:'td',to:acctName('td'),a:sp.td,c:COLOR.td,o:1,role:ROLE.td,b:sp.tdBillTotal});if(sp.koho>0)rows.push({x:'koho',to:acctName('koho'),a:sp.koho,c:COLOR.koho,o:1,role:sp.spendAcct==='koho'?'Spending money '+money.format(sp.spend)+(sp.kohoSubs>0?' + '+money.format(sp.kohoSubs)+' for subscriptions':''):ROLE.koho,b:sp.kohoBillTotal});
     cardParts(sp).forEach((p,i)=>{if(p.amount>0)rows.push({x:'card:'+p.id,to:p.name,a:p.amount,c:COLOR.card,o:1-i*.22,role:'Credit card payment',b:p.bills})});if(sp.savings>0)rows.push({x:'savings',to:acctName('savings'),a:sp.savings,c:COLOR.save||COLOR.savings,o:1,role:ROLE.savings,b:0});
     const n=rows.filter(r=>m[r.x]||(r.x==='card:card'&&m.card)).length;
     h+='<p class="small muted">From your <b>'+esc(fWMD(payday(lk)))+'</b> cheque of '+esc(money.format(la.actual.amount))+'. '+(n===rows.length?'Everything is moved.':'Tick each transfer once it\'s sent.')+'</p><div class="list">';
     for(const r of rows){const done=!!m[r.x];h+='<div class="move'+(done?' done':'')+'"><span class="bar" style="background:'+r.c+';opacity:'+r.o+'"></span><div><b>'+esc(acctName('chq'))+' → '+esc(r.to)+'</b><div class="small muted">'+esc(r.role)+(r.b?' · '+esc(money.format(r.b))+' of it is for bills':'')+'</div></div><span class="a">'+esc(money.format(r.a))+'</span>'+
       '<button type="button" class="tick" data-a="move" data-id="'+esc(la.id)+'" data-x="'+esc(r.x)+'" aria-pressed="'+done+'">'+(done?'✓ Sent':'Mark as sent')+'</button></div>'}
-    h+='<div class="move"><span class="bar" style="background:'+COLOR.chq+'"></span><div><b>Stays in '+esc(acctName('chq'))+'</b><div class="small muted">Spending money until '+esc(fMD(payday(lk+1)-1))+'</div></div><span class="a">'+esc(money.format(sp.chq))+'</span></div></div>';
+    if(sp.chq>0)h+='<div class="move"><span class="bar" style="background:'+COLOR.chq+'"></span><div><b>Stays in '+esc(acctName('chq'))+'</b><div class="small muted">'+(sp.spendAcct==='koho'?'For '+esc((sp.chqBills||[]).map(b=>b.name).join(', ')||'bills paid from here'):'Spending money until '+esc(fMD(payday(lk+1)-1))+(sp.chqBillTotal?' · '+esc(money.format(sp.chqBillTotal))+' of it is for bills':''))+'</div></div><span class="a">'+esc(money.format(sp.chq))+'</span></div>';
+    h+='</div>';
     if(sp.notes&&sp.notes.length)h+='<div class="banner">'+sp.notes.map(esc).join(' ')+'</div>';
     h+='<p><button class="lk d" type="button" data-a="unconfirm" data-id="'+esc(la.id)+'">Undo this deposit</button></p>';
   }else if(!due)h+='<div class="empty">No deposits yet. The day before payday, enter what landed and the transfers to make show up here.</div>';
@@ -399,12 +423,12 @@ function renderShifts(){
   }).join('');
 }
 function renderSpending(){
-  const{k,w}=spendWindow(),sp=splitFor(k),spent=spentIn(w[0],w[1]),cats=S.settings.categories||[];
+  const{k,w}=spendWindow(),sp=splitFor(k),spent=spentIn(w[0],w[1]),cats=S.settings.categories||[],xc=extraIn(w[0],w[1],'chq');
   $('#ef-cat').innerHTML=cats.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
   const budTot=r2(cats.reduce((a,c)=>a+(Number(c.budget)||0),0));
-  $('#spend-hint').textContent='This pay period: '+fMD(w[0])+'–'+fMD(w[1])+'. '+(sp?'Spending money '+money.format(sp.chq)+', spent '+money.format(spent.tot)+', '+money.format(r2(sp.chq-spent.tot))+' left.':'Spent '+money.format(spent.tot)+' so far.');
+  $('#spend-hint').textContent='This pay period: '+fMD(w[0])+'–'+fMD(w[1])+'. '+(sp?'Spending money in '+acctName(sp.spendAcct||spendIn())+' '+money.format(spendOf(sp))+(xc?' plus '+money.format(xc)+' extra':'')+', spent '+money.format(spent.tot)+', '+money.format(r2(spendOf(sp)+xc-spent.tot))+' left.':'Spent '+money.format(spent.tot)+' so far.');
   let h='<h3>By category</h3>';
-  if(sp&&budTot>sp.chq+.004)h+='<div class="banner" style="margin-top:8px">Your category budgets add up to '+esc(money.format(budTot))+', more than this cheque\'s spending money ('+esc(money.format(sp.chq))+').</div>';
+  if(sp&&budTot>spendOf(sp)+.004)h+='<div class="banner" style="margin-top:8px">Your category budgets add up to '+esc(money.format(budTot))+', more than this cheque\'s spending money ('+esc(money.format(spendOf(sp)))+').</div>';
   h+=cats.map(c=>{const s=spent.by[c.id]||0,b=Number(c.budget)||0,p=b?Math.min(100,s/b*100):0,cls=b&&s>b?'over':b&&s>b*.85?'near':'';
     return'<div class="cat"><div class="t"><span>'+esc(c.name)+'</span><span class="num">'+esc(money.format(s))+(b?' <span class="muted">of '+esc(money.format(b))+'</span>':'')+'</span></div>'+(b?'<div class="meter"><span class="'+cls+'" style="width:'+p+'%"></span></div><span class="small '+(s>b?'bad':'muted')+'">'+(s>b?esc(money.format(r2(s-b)))+' over':esc(money.format(r2(b-s)))+' left')+'</span>':'<span class="small muted">No budget set</span>')+'</div>'}).join('');
   const other=Object.keys(spent.by).filter(id=>!cats.some(c=>c.id===id));
@@ -414,8 +438,15 @@ function renderSpending(){
   const cn=id=>(cats.find(c=>c.id===id)||{name:'Removed category'}).name;
   $('#exp-list').innerHTML='<h3>This period</h3>'+(ex.length?'<div class="list">'+ex.map(e=>'<div class="it"><div><b>'+esc(cn(e.cat))+'</b> <span class="muted">'+esc(fMD(dayNum(e.date)))+'</span>'+(e.note?'<div class="m">'+esc(e.note)+'</div>':'')+'</div><span class="a">'+esc(money.format(e.amount))+'</span><div class="acts"><button class="lk d" type="button" data-a="del-exp" data-id="'+esc(e.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty" style="margin-top:8px">Nothing spent yet this period.</div>');
 }
+function renderExtra(){
+  const sel=$('#xf-to'),cur=sel.value;sel.innerHTML=['chq','savings'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(extraTo(x))+'</option>').join('');if(cur)sel.value=cur;if(!sel.value)sel.value='chq';
+  const{w}=spendWindow(),xs=S.extras.filter(x=>{const n=dayNum(x.date);return n>=w[0]&&n<=w[1]}).sort((a,b)=>a.date<b.date?1:-1),tot=extraIn(w[0],w[1]);
+  $('#extra-tot').textContent=xs.length?'+'+money.format(tot):'';
+  $('#extra-hint').textContent='Tips, bonuses, side jobs: anything on top of your cheque. This period: '+fMD(w[0])+'–'+fMD(w[1])+'.';
+  $('#extra-list').innerHTML=xs.length?'<div class="list">'+xs.map(x=>'<div class="it"><div><b>'+esc(x.from||'Extra pay')+'</b> <span class="muted">'+esc(fMD(dayNum(x.date)))+'</span><div class="m">To '+esc(extraTo(x.to))+'</div></div><span class="a">+'+esc(money.format(x.amount))+'</span><div class="acts"><button class="lk d" type="button" data-a="del-extra" data-id="'+esc(x.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty">No extra pay this period.</div>';
+}
 function renderBills(){
-  $('#bf-from').innerHTML=['td','koho'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(fromName(x))+'</option>').join('');
+  $('#bf-from').innerHTML=['chq','td','koho'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(fromName(x))+'</option>').join('');
   const bs=S.bills.slice().sort((a,b)=>fromOf(a).localeCompare(fromOf(b))||(Number(a.day)||99)-(Number(b.day)||99));
   const tot=r2(bs.reduce((a,b)=>a+billMonthly(b),0));
   $('#bill-list').innerHTML=bs.length?'<div class="list">'+bs.map(b=>'<div class="it"><div><b>'+esc(b.name)+'</b> '+chip(fromName(fromOf(b)),'c-mut')+'<div class="m">'+(Number(b.day)?'Due on the '+esc(b.day)+(['th','st','nd','rd'][(Number(b.day)%100-20)%10]||['th','st','nd','rd'][Number(b.day)%100]||'th'):'Spread across both cheques')+'</div></div><span class="a">'+esc(money.format(billMonthly(b)))+'<div class="m">a month</div></span><div class="acts"><button class="lk" type="button" data-a="edit-bill" data-id="'+esc(b.id)+'">Edit</button><button class="lk d" type="button" data-a="del-bill" data-id="'+esc(b.id)+'">Delete</button></div></div>').join('')+'</div><p class="small"><b class="num">'+esc(money.format(tot))+'</b> <span class="muted">a month in bills</span></p>':'<div class="empty">No bills yet.</div>';
@@ -423,7 +454,7 @@ function renderBills(){
 function renderRules(){
   const st=S.settings,P=S.plan||Object.assign({},st.rules),po=S.plan?S.planPaid:!!st.cardPaidOff;
   const sl=(key,label,max)=>'<div class="sl"><div class="t"><label for="rl-'+key+'">'+esc(label)+'</label><b class="num" id="rv-'+key+'">'+P[key]+'%</b></div><input type="range" id="rl-'+key+'" data-key="'+key+'" min="0" max="'+max+'" step="1" value="'+(Number(P[key])||0)+'"></div>';
-  $('#rule-sliders').innerHTML=sl('tdPct','To '+acctName('td')+' (fixed bills)',40)+sl('kohoPct','To '+acctName('koho')+' (subscriptions)',20)+(po?'':sl('cardPct','To '+acctName('card'),60))+sl('savingsPct','To '+acctName('savings'),80)+
+  $('#rule-sliders').innerHTML=sl('tdPct','To '+acctName('td')+' (fixed bills)',40)+sl('kohoPct','To '+acctName('koho')+' (subscriptions'+(spendIn()==='koho'?', on top of spending money':'')+')',20)+(po?'':sl('cardPct','To '+acctName('card'),60))+sl('savingsPct','To '+acctName('savings'),80)+
     '<label class="fl" style="flex-direction:row"><span><input type="checkbox" id="rl-paid" '+(po?'checked':'')+' style="width:auto;min-height:0;margin-right:8px">The cards are paid off (their share goes to savings)</span></label>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn p" type="button" data-a="rules-save"'+(S.plan?'':' disabled')+'>Save these rules</button>'+(S.plan?'<button class="btn q" type="button" data-a="rules-reset">Reset</button>':'')+'</div>';
   renderRulePreview();
@@ -432,7 +463,7 @@ function renderRulePreview(){
   const st=S.settings,P=S.plan||Object.assign({},st.rules),po=S.plan?S.planPaid:!!st.cardPaidOff;
   const k=nextUnpaidK(),e=expectedFor(k),amt=e.net>0?e.net:500,sp=compute(amt,k,{rules:P,cardPaidOff:po});
   const used=Number(P.tdPct)+Number(P.kohoPct)+(po?0:Number(P.cardPct))+Number(P.savingsPct);
-  $('#rule-preview').innerHTML='<h3>'+(e.net>0?'Your next cheque ('+esc(money.format(amt))+')':'A '+esc(money.format(amt))+' cheque (example)')+'</h3><div class="legend" style="margin-top:10px">'+legendRows(sp)+'</div><p class="small muted" style="margin-top:8px">'+(100-used)+'% stays in '+esc(acctName('chq'))+' before bill top-ups.</p>';
+  $('#rule-preview').innerHTML='<h3>'+(e.net>0?'Your next cheque ('+esc(money.format(amt))+')':'A '+esc(money.format(amt))+' cheque (example)')+'</h3><div class="legend" style="margin-top:10px">'+legendRows(sp)+'</div><p class="small muted" style="margin-top:8px">'+(100-used)+'% is spending money, kept in '+esc(acctName(spendIn()))+', before bill top-ups.</p>';
 }
 function renderSettings(){
   const st=S.settings,f=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#settings');
@@ -440,8 +471,8 @@ function renderSettings(){
   $('#pf-rate').value=st.rate==null?'':st.rate;$('#pf-from').value='';$('#pf-vac').value=st.vacPct;$('#pf-ded').value=st.deductPct;$('#pf-lag').value=String(Number(st.lagHalf)?1:0);$('#pf-wk').value=st.weekendEarly?'1':'0';
   const rh=(st.rates||[]).slice().sort((a,b)=>a.from<b.from?-1:1);
   $('#rate-hist').textContent=rh.length?'Rate history: '+rh.map(r=>money.format(r.rate)+' from '+fMD(dayNum(r.from))+', '+r.from.slice(0,4)).join(' · '):'Set a start date to keep a rate history (older shifts keep their old rate).';
-  $('#acct-names').innerHTML=KEYS.filter(x=>x!=='card').map(x=>'<label class="fl">'+esc(ROLE[x])+'<input type="text" id="an-'+x+'" list="bank-list" maxlength="30" value="'+esc(acctName(x))+'"></label>').join('');
-  if(!S.cardDraft)S.cardDraft=cardsList().map(c=>({id:c.id,name:c.name,balance:c.balance,asOf:c.asOf||'',owed:cardOwed(c)}));renderCardEdit();$('#gf-save').value=st.savingsStart||0;$('#gf-goal').value=st.savingsGoal||0;
+  $('#acct-names').innerHTML=KEYS.filter(x=>x!=='card').map(x=>'<label class="fl">'+esc(roleOf(x))+'<input type="text" id="an-'+x+'" list="bank-list" maxlength="30" value="'+esc(acctName(x))+'"></label>').join('');
+  if(!S.cardDraft)S.cardDraft=cardsList().map(c=>({id:c.id,name:c.name,balance:c.balance,asOf:c.asOf||'',owed:cardOwed(c)}));$('#gf-spend').innerHTML=['chq','koho'].map(x=>'<option value="'+x+'">'+esc(acctName(x))+(x==='chq'?' (where pay lands)':'')+'</option>').join('');$('#gf-spend').value=spendIn();renderCardEdit();$('#gf-save').value=st.savingsStart||0;$('#gf-goal').value=st.savingsGoal||0;
   if(!S.catDraft)S.catDraft=(st.categories||[]).map(c=>Object.assign({},c));
   $('#cat-edit').innerHTML=S.catDraft.map((c,i)=>'<label class="fl">Name<input type="text" data-ci="'+i+'" data-f="name" maxlength="30" value="'+esc(c.name)+'"></label><label class="fl">Budget ($)<input type="number" data-ci="'+i+'" data-f="budget" min="0" step="5" inputmode="decimal" value="'+esc(c.budget||0)+'"></label><button class="lk d" type="button" data-a="cat-del" data-i="'+i+'" style="align-self:center">Remove</button>').join('');
 }
@@ -459,7 +490,7 @@ function renderFoot(){
   $('#foot').textContent=S.mode==='local'?'Preview with example numbers: open Yuki\'s Budget from Claude to keep your own.':S.mode==='db'?'Everything here is typed in by you and saved privately to your account. Nothing is read from email or other apps.':'';
   $('#banners').innerHTML=S.mode==='local'?'<div class="banner"><b>Example numbers.</b> This preview isn\'t saving anything. Open the page from your Claude artifacts to use your own.</div>':S.mode==='error'?'<div class="banner">Couldn\'t load your saved data. Check your connection and reopen the page.</div>':'';
 }
-function render(){renderHero();renderTodo();renderShifts();renderSpending();renderBills();renderRules();renderSettings();renderHistory();renderFoot()}
+function render(){renderHero();renderTodo();renderExtra();renderShifts();renderSpending();renderBills();renderRules();renderSettings();renderHistory();renderFoot()}
 
 /* ---------- toast with undo ---------- */
 let toastT=null;
@@ -467,7 +498,7 @@ function toast(msg,undo){const s=$('#toast-slot');s.innerHTML='';const d=documen
 const fail=e=>{console.error(e);toast('Couldn\'t save: '+((e&&e.message)||'try again'))};
 
 /* ---------- storage adapter: db (per-viewer, private) or local example ---------- */
-const coll={shifts:'shifts',cheques:'cheques',bills:'bills',expenses:'expenses'};
+const coll={extras:'extras',shifts:'shifts',cheques:'cheques',bills:'bills',expenses:'expenses'};
 function put(c,id,data){if(refs)return refs[c].doc(id).set(data).catch(fail);const arr=S[c],i=arr.findIndex(x=>x.id===id),row=Object.assign({id},data);if(i<0)arr.push(row);else arr[i]=row;render();return Promise.resolve()}
 function patch(c,id,data){if(refs)return refs[c].doc(id).update(data).catch(fail);const r=S[c].find(x=>x.id===id);if(r)Object.assign(r,data);render();return Promise.resolve()}
 function del(c,id){if(refs)return refs[c].doc(id).delete().catch(fail);S[c]=S[c].filter(x=>x.id!==id);render();return Promise.resolve()}
@@ -483,6 +514,7 @@ document.addEventListener('click',ev=>{
   else if(a==='unconfirm'){const c=S.cheques.find(x=>x.id===id);if(!c)return;const old=strip(c);del('cheques',id);toast('Deposit removed',()=>put('cheques',id,old))}
   else if(a==='edit-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;S.editShift=id;$('#sf-date').value=s.date;$('#sf-start').value=s.start;$('#sf-end').value=s.end;$('#sf-break').value=s.breakMin||0;$('#sf-note').value=s.note||'';$('#sf-save').textContent='Save shift';$('#sf-cancel').hidden=false;$('#sf-date').focus()}
   else if(a==='del-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;const old=strip(s);del('shifts',id);toast('Shift deleted',()=>put('shifts',id,old))}
+  else if(a==='del-extra'){const x=S.extras.find(y=>y.id===id);if(!x)return;const old=strip(x);del('extras',id);toast('Extra pay deleted',()=>put('extras',id,old))}
   else if(a==='del-exp'){const e=S.expenses.find(x=>x.id===id);if(!e)return;const old=strip(e);del('expenses',id);toast('Expense deleted',()=>put('expenses',id,old))}
   else if(a==='edit-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;S.editBill=id;$('#bf-name').value=x.name;$('#bf-amt').value=x.amount;$('#bf-day').value=x.day||'';$('#bf-from').value=fromOf(x);$('#bf-save').textContent='Save bill';$('#bf-cancel').hidden=false;$('#bf-name').focus()}
   else if(a==='del-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;const old=strip(x);del('bills',id);toast('Bill deleted',()=>put('bills',id,old))}
@@ -496,6 +528,7 @@ $('#bf-cancel').onclick=()=>{S.editBill=null;$('#bill-form').reset();$('#bf-save
 $('#shift-form').addEventListener('submit',ev=>{ev.preventDefault();const d={date:$('#sf-date').value,start:$('#sf-start').value,end:$('#sf-end').value,breakMin:Number($('#sf-break').value)||0,note:$('#sf-note').value.trim()};if(!d.date||!d.start||!d.end)return;
   const id=S.editShift||rid(d.date+'-');put('shifts',id,d);toast(S.editShift?'Shift saved':'Shift added · '+(Math.round(hoursOf(d)*100)/100)+' h');const keep=d.date;$('#sf-cancel').onclick();$('#sf-date').value=keep});
 $('#exp-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#ef-amt').value);if(!amt)return;const d={amount:r2(amt),cat:$('#ef-cat').value,date:$('#ef-date').value,note:$('#ef-note').value.trim(),at:new Date().toISOString()};put('expenses',rid('e'),d);toast('Added '+money.format(d.amount));$('#ef-amt').value='';$('#ef-note').value='';$('#ef-amt').focus()});
+$('#extra-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#xf-amt').value);if(!amt||!$('#xf-date').value)return;const d={amount:r2(amt),date:$('#xf-date').value,from:$('#xf-from').value.trim(),to:$('#xf-to').value||'chq',at:new Date().toISOString()};put('extras',rid('x'),d);toast('Added '+money.format(d.amount)+' extra');$('#xf-amt').value='';$('#xf-from').value=''});
 $('#bill-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#bf-amt').value);if(amt==null)return;const d={name:$('#bf-name').value.trim(),amount:r2(amt),day:num($('#bf-day').value),from:$('#bf-from').value};put('bills',S.editBill||rid('b'),d);toast(S.editBill?'Bill saved':'Bill added');$('#bf-cancel').onclick()});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='conf-form')return;ev.preventDefault();const k=Number(ev.submitter&&ev.submitter.dataset.k||nextUnpaidK()),v=num($('#conf-amt').value);if(!v)return;
   const sp=compute(v,k),e=expectedFor(k);put('cheques',chequeId(k),{payday:isoOf(payday(k)),actual:{amount:r2(v),confirmedAt:new Date().toISOString()},expected:{net:e.net,gross:e.gross,hours:e.hours},split:JSON.parse(JSON.stringify(sp)),moved:{}});S.confirmFor=null;S.draftAmt='';toast('Cheque confirmed and split')});
@@ -510,7 +543,7 @@ $('#acct-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.di=
 $('#acct-form').addEventListener('submit',ev=>{ev.preventDefault();const acc={};for(const x of KEYS)acc[x]=x==='card'?(S.settings.accounts.card||DEFAULTS.accounts.card):($('#an-'+x).value.trim()||DEFAULTS.accounts[x]);
   /* a card's owed amount resets its starting balance from today; untouched cards keep their balance and history */
   const cards=S.cardDraft.filter(c=>c.name.trim()).map(c=>c.touched?{id:c.id,name:c.name.trim(),balance:c.owed,asOf:isoOf(today())}:{id:c.id,name:c.name.trim(),balance:c.balance==null?null:c.balance,asOf:c.asOf||''});
-  document.activeElement.blur();S.cardDraft=null;saveSettings({accounts:acc,cards,cardBalance:null,savingsStart:num($('#gf-save').value)||0,savingsGoal:num($('#gf-goal').value)||0});toast('Accounts saved')});
+  document.activeElement.blur();S.cardDraft=null;saveSettings({accounts:acc,spendAcct:$('#gf-spend').value,cards,cardBalance:null,savingsStart:num($('#gf-save').value)||0,savingsGoal:num($('#gf-goal').value)||0});toast('Accounts saved')});
 $('#cat-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.ci==null)return;const c=S.catDraft[Number(t.dataset.ci)];if(t.dataset.f==='name')c.name=t.value;else c.budget=num(t.value)||0});
 $('#cf-add').onclick=()=>{const n=$('#cf-name').value.trim();if(!n)return;S.catDraft.push({id:rid('c'),name:n,budget:num($('#cf-budget').value)||0});$('#cf-name').value='';$('#cf-budget').value='';document.activeElement.blur();renderSettings()};
 $('#cat-form').addEventListener('submit',ev=>{ev.preventDefault();const cats=S.catDraft.filter(c=>c.name.trim()).map(c=>({id:c.id,name:c.name.trim(),budget:Number(c.budget)||0}));document.activeElement.blur();S.catDraft=null;saveSettings({categories:cats});toast('Categories saved')});
@@ -521,9 +554,10 @@ function exampleData(){const t=today(),k=nextK(t),[ps,pe]=periodOf(k),[qs]=perio
   S.cardDraft=null;S.catDraft=null;
   S.shifts=sh;S.bills=[{id:'b1',name:'Phone',amount:55,day:20,from:'td'},{id:'b2',name:'Music app',amount:11.99,day:null,from:'koho'}];
   const pk=k-1,e=expectedFor(pk);S.cheques=e.net?[{id:chequeId(pk),payday:isoOf(payday(pk)),actual:{amount:r2(e.net-3.2),confirmedAt:new Date().toISOString()},split:compute(r2(e.net-3.2),pk),moved:{td:new Date().toISOString()}}]:[];
+  S.extras=[{id:'xa',amount:40,date:isoOf(t),from:'Tips',to:'chq'}];
   S.expenses=[{id:'e1',amount:23.4,cat:'groceries',date:isoOf(t),note:''},{id:'e2',amount:14,cat:'eating',date:isoOf(t-1),note:'Ramen'}]}
 function start(){
-  $('#ef-date').value=isoOf(today());$('#sf-date').value=isoOf(today());render();
+  $('#ef-date').value=isoOf(today());$('#xf-date').value=isoOf(today());$('#sf-date').value=isoOf(today());render();
   const timer=setTimeout(()=>{if(!S.loaded){S.mode='error';S.loaded=true;render()}},10000);
   const use=window.claude&&window.claude.use;
   if(!use){clearTimeout(timer);S.mode='local';exampleData();S.loaded=true;render();return}
@@ -531,16 +565,17 @@ function start(){
     if(!db||!user){clearTimeout(timer);S.mode='local';exampleData();S.loaded=true;render();return}
     return user.id().then(uid=>{
       const base='data/users/'+uid+'/yuki';
-      refs={base:db.doc(base),shifts:db.collection(base+'/shifts'),cheques:db.collection(base+'/cheques'),bills:db.collection(base+'/bills'),expenses:db.collection(base+'/expenses')};
-      S.mode='db';const got={};const need=['base','shifts','cheques','bills','expenses'];
+      refs={base:db.doc(base),shifts:db.collection(base+'/shifts'),cheques:db.collection(base+'/cheques'),bills:db.collection(base+'/bills'),expenses:db.collection(base+'/expenses'),extras:db.collection(base+'/extras')};
+      S.mode='db';const got={};const need=['base','shifts','cheques','bills','expenses','extras'];
       const ready=n=>{got[n]=1;if(need.every(x=>got[x])){S.loaded=true;clearTimeout(timer)}render()};
       const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()};
       refs.base.onSnapshot(s=>{S.settings=merge(DEFAULTS,s.exists?s.data():{});if(!s.exists)S.settings.categories=DEFAULTS.categories.slice();S.catDraft=null;S.cardDraft=null;ready('base')},err);
-      for(const c of ['shifts','cheques','bills','expenses'])refs[c].onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready(c)},err);
+      for(const c of ['shifts','cheques','bills','expenses','extras'])refs[c].onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready(c)},err);
     });
   }).catch(e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()});
 }
 start();
 }
 </script>
+
 
