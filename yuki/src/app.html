@@ -239,7 +239,7 @@ footer{color:var(--muted);font-size:14px}
   <footer id="foot"></footer>
 </main></div>
 <div id="toast-slot" aria-live="polite"></div>
-
+<!--SNAPSHOT-->
 <script>
 {
 'use strict';
@@ -487,6 +487,13 @@ function renderHistory(){
     return'<tr><td>'+esc(fWMD(payday(k)))+'</td><td>'+esc(fMD(e.periodStart)+'–'+fMD(e.periodEnd))+'</td><td class="n">'+e.hours+'</td><td class="n">'+esc(money.format(e.net))+'</td><td class="n">'+(a==null?'—':esc(money.format(a)))+'</td><td>'+(a!=null?chip(d==null||Math.abs(d)<.5?'Confirmed':(d>0?'+':'−')+money.format(Math.abs(d)),d!=null&&d<-.5?'c-warn':'c-good'):payday(k)<today()?chip('Not confirmed','c-warn'):chip('Upcoming','c-mut'))+'</td></tr>'}).join('')+'</tbody></table></div>';
 }
 function renderFoot(){
+  if(S.mode==='snapshot'){
+    const built=S.builtAt?new Date(S.builtAt):null,when=built&&!isNaN(built)?M[built.getMonth()]+' '+built.getDate()+', '+(built.getHours()%12||12)+':'+String(built.getMinutes()).padStart(2,'0')+(built.getHours()<12?' AM':' PM'):'';
+    $('#foot').textContent='Private copy'+(when?', last rebuilt '+when:'')+'. Edits made here are copied into the app on the next check.';
+    $('#banners').innerHTML=!S.site?'<div class="banner">View-only copy.</div>':siteToken()?'<div class="banner" style="background:var(--good-bg)">Editing is on for this device.'+(S.sitePending?' '+S.sitePending+' edit'+(S.sitePending>1?'s':'')+' waiting to be copied into the app.':'')+' <button class="lk" type="button" data-a="site-off">Turn off editing</button></div>':
+      '<form class="banner" id="site-key-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><span style="flex:1 1 100%">View-only on this device. To edit here, paste the GitHub key you were given.</span><label class="fl" style="flex:1 1 220px">GitHub key<input id="gh-key" type="password" autocomplete="off"></label><button class="btn q" type="submit">Turn on editing</button></form>';
+    return;
+  }
   $('#foot').textContent=S.mode==='local'?'Preview with example numbers: open Yuki\'s Budget from Claude to keep your own.':S.mode==='db'?'Everything here is typed in by you and saved privately to your account. Nothing is read from email or other apps.':'';
   $('#banners').innerHTML=S.mode==='local'?'<div class="banner"><b>Example numbers.</b> This preview isn\'t saving anything. Open the page from your Claude artifacts to use your own.</div>':S.mode==='error'?'<div class="banner">Couldn\'t load your saved data. Check your connection and reopen the page.</div>':'';
 }
@@ -497,12 +504,39 @@ let toastT=null;
 function toast(msg,undo){const s=$('#toast-slot');s.innerHTML='';const d=document.createElement('div');d.className='toast';const p=document.createElement('span');p.textContent=msg;d.appendChild(p);if(undo){const b=document.createElement('button');b.type='button';b.textContent='Undo';b.onclick=()=>{s.innerHTML='';undo()};d.appendChild(b)}s.appendChild(d);clearTimeout(toastT);toastT=setTimeout(()=>{s.innerHTML=''},undo?7000:3000)}
 const fail=e=>{console.error(e);toast('Couldn\'t save: '+((e&&e.message)||'try again'))};
 
-/* ---------- storage adapter: db (per-viewer, private) or local example ---------- */
+/* ---------- locked copy (GitHub Pages): edits saved as encrypted operations in the repo, copied into the app by Claude ---------- */
+const TOKEN_KEY='yuki-gh-key';
+function siteToken(){try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return''}}
+const canWrite=()=>S.mode!=='snapshot'||(!!S.site&&!!siteToken());
+const b64ToBytes=s=>{const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out};
+const bytesToB64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+const siteKey=()=>crypto.subtle.importKey('raw',b64ToBytes(S.site.key),'AES-GCM',false,['encrypt','decrypt']);
+function sealOps(ops){const iv=crypto.getRandomValues(new Uint8Array(12));return siteKey().then(k=>crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify({ops})))).then(ct=>({v:1,iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))}))}
+function openOps(box){return siteKey().then(k=>crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(box.iv)},k,b64ToBytes(box.ct))).then(pt=>{const o=JSON.parse(new TextDecoder().decode(pt));return Array.isArray(o.ops)?o.ops:[]})}
+function siteErr(m){const e=new Error(m);e.site=true;return e}
+function ghFetch(method,body,token){const st=S.site,url='https://api.github.com/repos/'+st.repo+'/contents/'+st.path+(method==='GET'?'?ref='+encodeURIComponent(st.branch||'main'):'');const h={Accept:'application/vnd.github+json'},tk=token==null?siteToken():token;if(tk)h.Authorization='Bearer '+tk;if(body)h['Content-Type']='application/json';return fetch(url,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'})}
+function readRemote(){return ghFetch('GET').then(r=>{if(r.status===404)return{sha:null,ops:[]};if(r.status===401)throw siteErr('GitHub didn\'t accept this device\'s key. Turn editing off and on again with a new key.');if(!r.ok)throw siteErr('Couldn\'t reach GitHub (error '+r.status+'). Try again in a minute.');return r.json().then(j=>{const box=JSON.parse(atob(String(j.content||'').replace(/\s/g,'')));return openOps(box).then(ops=>({sha:j.sha,ops}))})})}
+function pushOps(newOps,tries){tries=tries||0;return readRemote().then(cur=>{const have={};cur.ops.forEach(o=>{have[o.id]=1});const all=cur.ops.concat(newOps.filter(o=>!have[o.id]));
+  return sealOps(all).then(box=>{const body={message:'Yuki budget edit from private site',content:btoa(JSON.stringify(box)),branch:S.site.branch||'main'};if(cur.sha)body.sha=cur.sha;return ghFetch('PUT',body)}).then(r=>{
+    if(r.ok){S.sitePending=all.length;renderFoot();return all}
+    if((r.status===409||r.status===422)&&tries<3)return pushOps(newOps,tries+1);
+    if(r.status===401||r.status===403||r.status===404)throw siteErr('GitHub didn\'t accept this device\'s key, so nothing was saved.');
+    throw siteErr('Couldn\'t save to GitHub (error '+r.status+'). Nothing was changed.')})})}
+function applyOp(op){const d=op.data||{};if(op.coll===''){S.settings=merge(S.settings,d);S.catDraft=null;S.cardDraft=null;return}const arr=S[op.coll];if(!Array.isArray(arr))return;const i=arr.findIndex(x=>x.id===op.docId);
+  if(op.type==='delete'){S[op.coll]=arr.filter(x=>x.id!==op.docId)}else if(op.type==='set'){const row=Object.assign({id:op.docId},d);if(i<0)arr.push(row);else arr[i]=row}else{if(i<0)arr.push(Object.assign({id:op.docId},d));else arr[i]=merge(arr[i],d)}}
+function siteOp(type,coll,docId,data){const op={id:'op'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),at:new Date().toISOString(),type,coll,docId,data:data==null?null:JSON.parse(JSON.stringify(data))};applyOp(op);render();return pushOps([op]).catch(e=>toast(e&&e.site?e.message:'Couldn\'t save to GitHub.'))}
+function loadSiteEdits(){if(!S.site||!siteToken())return;readRemote().then(cur=>{cur.ops.forEach(applyOp);S.sitePending=cur.ops.length;render()}).catch(e=>toast(e&&e.site?e.message:'Couldn\'t check GitHub for the latest edits.'))}
+const viewOnly=()=>{toast('View-only on this device. Turn on editing at the top of the page.');return Promise.resolve()};
+/* On a view-only copy, stop every change before a form or button acts on it. */
+document.addEventListener('submit',ev=>{if(canWrite()||ev.target.id==='site-key-form')return;ev.preventDefault();ev.stopImmediatePropagation();viewOnly()},true);
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-a]');if(!b||canWrite())return;if(['move','unconfirm','del-shift','del-exp','del-bill','del-extra','rules-save'].includes(b.dataset.a)){ev.preventDefault();ev.stopImmediatePropagation();viewOnly()}},true);
+
+/* ---------- storage adapter: db (per-viewer, private), locked copy, or local example ---------- */
 const coll={extras:'extras',shifts:'shifts',cheques:'cheques',bills:'bills',expenses:'expenses'};
-function put(c,id,data){if(refs)return refs[c].doc(id).set(data).catch(fail);const arr=S[c],i=arr.findIndex(x=>x.id===id),row=Object.assign({id},data);if(i<0)arr.push(row);else arr[i]=row;render();return Promise.resolve()}
-function patch(c,id,data){if(refs)return refs[c].doc(id).update(data).catch(fail);const r=S[c].find(x=>x.id===id);if(r)Object.assign(r,data);render();return Promise.resolve()}
-function del(c,id){if(refs)return refs[c].doc(id).delete().catch(fail);S[c]=S[c].filter(x=>x.id!==id);render();return Promise.resolve()}
-function saveSettings(p){S.settings=merge(S.settings,p);if(refs){const data=JSON.parse(JSON.stringify(S.settings));return refs.base.set(data).catch(fail)}render();return Promise.resolve()}
+function put(c,id,data){if(refs)return refs[c].doc(id).set(data).catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('set',c,id,data):viewOnly();const arr=S[c],i=arr.findIndex(x=>x.id===id),row=Object.assign({id},data);if(i<0)arr.push(row);else arr[i]=row;render();return Promise.resolve()}
+function patch(c,id,data){if(refs)return refs[c].doc(id).update(data).catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('update',c,id,data):viewOnly();const r=S[c].find(x=>x.id===id);if(r)Object.assign(r,data);render();return Promise.resolve()}
+function del(c,id){if(refs)return refs[c].doc(id).delete().catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('delete',c,id,null):viewOnly();S[c]=S[c].filter(x=>x.id!==id);render();return Promise.resolve()}
+function saveSettings(p){if(S.mode==='snapshot'){if(!canWrite()){S.catDraft=null;S.cardDraft=null;render();return viewOnly()}return siteOp('update','','yuki',p)}S.settings=merge(S.settings,p);if(refs){const data=JSON.parse(JSON.stringify(S.settings));return refs.base.set(data).catch(fail)}render();return Promise.resolve()}
 const strip=o=>{const c=Object.assign({},o);delete c.id;return c};
 
 /* ---------- events ---------- */
@@ -521,6 +555,7 @@ document.addEventListener('click',ev=>{
   else if(a==='rules-save'){if(!S.plan)return;const r={};for(const k of Object.keys(S.plan))r[k]=Number(S.plan[k])||0;saveSettings({rules:r,cardPaidOff:!!S.planPaid});S.plan=null;toast('Split rules saved');render()}
   else if(a==='rules-reset'){S.plan=null;renderRules()}
   else if(a==='cat-del'){S.catDraft.splice(Number(b.dataset.i),1);renderSettings()}
+  else if(a==='site-off'){try{localStorage.removeItem(TOKEN_KEY)}catch(e){}S.sitePending=0;render();toast('Editing turned off on this device')}
   else if(a==='card-del'){S.cardDraft.splice(Number(b.dataset.i),1);renderCardEdit()}
 });
 $('#sf-cancel').onclick=()=>{S.editShift=null;$('#shift-form').reset();$('#sf-break').value=0;$('#sf-save').textContent='Add shift';$('#sf-cancel').hidden=true};
@@ -548,6 +583,8 @@ $('#cat-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.ci==
 $('#cf-add').onclick=()=>{const n=$('#cf-name').value.trim();if(!n)return;S.catDraft.push({id:rid('c'),name:n,budget:num($('#cf-budget').value)||0});$('#cf-name').value='';$('#cf-budget').value='';document.activeElement.blur();renderSettings()};
 $('#cat-form').addEventListener('submit',ev=>{ev.preventDefault();const cats=S.catDraft.filter(c=>c.name.trim()).map(c=>({id:c.id,name:c.name.trim(),budget:Number(c.budget)||0}));document.activeElement.blur();S.catDraft=null;saveSettings({categories:cats});toast('Categories saved')});
 
+document.addEventListener('submit',ev=>{if(ev.target.id!=='site-key-form')return;ev.preventDefault();const tk=$('#gh-key').value.trim();if(!tk||!S.site)return;
+  fetch('https://api.github.com/repos/'+S.site.repo,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+tk},cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('bad');try{localStorage.setItem(TOKEN_KEY,tk)}catch(e){toast('This browser won\'t let the page remember the key (private browsing?).');return}toast('Editing is on for this device');render();loadSiteEdits()}).catch(()=>toast('That key didn\'t work with GitHub.'))});
 /* ---------- boot ---------- */
 function exampleData(){const t=today(),k=nextK(t),[ps,pe]=periodOf(k),[qs]=periodOf(k-1);const sh=[];let i=0;for(let n=qs;n<=pe&&i<12;n+=2){const w=parts(n).w;if(w===0||w===6)continue;sh.push({id:'x'+(i++),date:isoOf(n),start:'17:00',end:'21:30',breakMin:0,note:''})}
   S.settings=merge(DEFAULTS,{rate:18.5,cards:[{id:'visa',name:'Visa',balance:640,asOf:''},{id:'mc',name:'Mastercard',balance:300,asOf:''}],savingsStart:120,categories:DEFAULTS.categories.map((c,j)=>Object.assign({},c,{budget:[120,60,50,40,30,20][j]}))});
@@ -559,6 +596,9 @@ function exampleData(){const t=today(),k=nextK(t),[ps,pe]=periodOf(k),[qs]=perio
 function start(){
   $('#ef-date').value=isoOf(today());$('#xf-date').value=isoOf(today());$('#sf-date').value=isoOf(today());render();
   const timer=setTimeout(()=>{if(!S.loaded){S.mode='error';S.loaded=true;render()}},10000);
+  const SNAP=window.YUKI_SNAPSHOT;
+  if(SNAP){clearTimeout(timer);S.mode='snapshot';S.builtAt=SNAP.builtAt||'';S.settings=merge(DEFAULTS,SNAP.settings||{});for(const c of ['shifts','cheques','bills','expenses','extras'])S[c]=Array.isArray(SNAP[c])?SNAP[c].slice():[];
+    S.site=SNAP.sync&&SNAP.sync.repo&&SNAP.sync.key?SNAP.sync:null;S.catDraft=null;S.cardDraft=null;S.loaded=true;render();loadSiteEdits();return}
   const use=window.claude&&window.claude.use;
   if(!use){clearTimeout(timer);S.mode='local';exampleData();S.loaded=true;render();return}
   Promise.all([window.claude.use('db'),window.claude.use('user')]).then(([db,user])=>{
