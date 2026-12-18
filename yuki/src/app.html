@@ -1,0 +1,621 @@
+<title>Yuki's Budget</title>
+<meta name="claude:search" content="A personal pay and budget app: log work shifts to see the next paycheque, confirm each deposit, split it across chequing, bills, subscriptions, one or more credit cards and savings, and track spending against category budgets. Paid twice a month. Looks like a survey map legend, with a coloured route bar showing where each cheque goes. Also called a paycheque planner or budget tracker.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;600;700;800&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#123545);--card:light-dark(#ffffff,#13283a);--card2:light-dark(#f2f4ea,#183246);
+  --ink:light-dark(#13242e,#e6f0f2);--muted:light-dark(#53636b,#9fb3ba);--line:light-dark(#d9ddd0,#24414f);
+  --accent:light-dark(#d6127e,#ff5fb0);--on-accent:light-dark(#fff,#1a0610);--brown:light-dark(#a8551b,#e39a62);
+  --c-chq:light-dark(#13242e,#e6f0f2);--c-td:light-dark(#0b7a6f,#5ed3c4);--c-koho:light-dark(#7646d6,#b795ff);--c-card:light-dark(#2f55d4,#8aa4ff);--c-save:light-dark(#12855a,#55d49c);
+  --good:light-dark(#11744c,#61d6a0);--good-bg:light-dark(#dcf1e5,#123024);--warn:light-dark(#9a4a09,#f5ae6b);--warn-bg:light-dark(#fbebd9,#3a2513);--bad:light-dark(#b42318,#ff8e83);--bad-bg:light-dark(#fce6e3,#3d1714)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3,p{margin:0}h1,h2{line-height:1.05;text-wrap:balance}
+h2{font-size:clamp(24px,4vw,32px);font-weight:800}
+h3{font-size:18px;font-weight:700}
+.num{font-family:"Overpass Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}.small{font-size:14px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+/* hero */
+.hero{background:var(--sea);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.2rem);position:relative;overflow:hidden}
+.hero svg.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55}
+.hero .in{position:relative;display:grid;gap:22px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end}
+@media(max-width:820px){.hero .in{grid-template-columns:minmax(0,1fr)}}
+.brand{font-weight:800;font-size:15px;letter-spacing:.02em;color:var(--brown)}
+.hero h1{font-size:clamp(34px,6vw,52px);font-weight:800;margin-top:6px}
+.big{font-family:"Overpass Mono",ui-monospace,monospace;font-weight:600;font-size:clamp(44px,10vw,84px);line-height:1;letter-spacing:-.03em;margin-top:10px}
+.big small{font-size:.45em;vertical-align:.9em}
+.sub{color:var(--muted);margin-top:8px;max-width:60ch}
+.legend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:grid;gap:12px}
+.legend .row{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.sw{width:14px;height:14px;border-radius:4px}
+.route{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--card2)}
+.route span{height:100%}
+.heads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:22px;max-width:1240px;margin-inline:auto;position:relative}
+@media(max-width:760px){.heads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.head{background:var(--card);padding:12px 14px;display:grid;gap:2px}
+.head b{font-family:"Overpass Mono",monospace;font-size:20px;font-weight:600}
+.head .l{font-size:13px;font-weight:600;color:var(--muted)}.head .s{font-size:13px;color:var(--muted)}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+/* nav */
+nav.jump{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding-block:8px;padding-left:max(5vw,16px);padding-right:max(5vw,16px);scrollbar-width:none}
+nav.jump a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+nav.jump a:hover{border-color:var(--accent)}
+html{scroll-padding-top:72px}
+main{display:grid;gap:22px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:16px}
+@media(max-width:560px){.panel{padding:16px 14px}}
+.ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 16px}
+.cols{display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+/* forms */
+form.f{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end;background:var(--card2);border-radius:12px;padding:14px}
+label.fl{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+label.fl input,label.fl select{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
+.btn{min-height:44px;padding:8px 18px;border-radius:8px;border:1px solid transparent;font-weight:700;cursor:pointer;font-size:15px}
+.btn.p{background:var(--accent);color:var(--on-accent)}.btn.q{background:transparent;border-color:var(--line)}
+.btn.p:hover{filter:brightness(1.07)}.btn.q:hover{background:var(--card2)}
+.lk{background:none;border:0;padding:4px 0;color:var(--accent);font-weight:700;font-size:14px;cursor:pointer;min-height:32px}
+.lk.d{color:var(--bad)}
+.chip{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.c-good{background:var(--good-bg);color:var(--good)}.c-warn{background:var(--warn-bg);color:var(--warn)}.c-bad{background:var(--bad-bg);color:var(--bad)}.c-mut{background:var(--card2);color:var(--muted)}
+.empty{border:1px dashed var(--line);border-radius:12px;padding:18px;color:var(--muted)}
+.banner{border-radius:12px;padding:12px 14px;background:var(--warn-bg);color:var(--ink);font-size:15px}
+/* lists */
+.list{display:grid}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:11px 0;border-top:1px solid var(--line);align-items:center}
+.it:first-child{border-top:0}
+.it .a{font-family:"Overpass Mono",monospace;font-weight:600;text-align:right}
+.it .m{font-size:14px;color:var(--muted)}
+.it .acts{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap}
+.per{display:grid;gap:6px;padding-top:6px}
+.per h3{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.move{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.move:first-child{border-top:0}
+.move .bar{align-self:stretch;border-radius:4px}
+.move .a{font-family:"Overpass Mono",monospace;font-weight:600;font-size:18px}
+.move.done .a{text-decoration:line-through;color:var(--muted)}
+.tick{grid-column:2/-1;justify-self:start;border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px;cursor:pointer;min-height:36px}
+.tick[aria-pressed=true]{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+.confirm{border:2px dashed var(--accent);border-radius:12px;padding:14px;display:grid;gap:10px}
+/* category bars */
+.cat{display:grid;gap:4px;padding:8px 0}
+.cat .t{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.meter{height:12px;border-radius:6px;background:var(--card2);overflow:hidden;border:1px solid var(--line)}
+.meter span{display:block;height:100%;background:var(--c-save);transition:width .3s}
+.meter span.over{background:var(--bad)}.meter span.near{background:var(--warn)}
+.sl{display:grid;gap:2px}.sl .t{display:flex;justify-content:space-between;font-size:15px}
+.sl input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:700;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-family:"Overpass Mono",monospace}
+footer{color:var(--muted);font-size:14px}
+.panel.compact{padding:14px 16px;gap:10px}.compact h3{font-size:20px;font-weight:800}.compact form.f{padding:10px;gap:8px}.compact .it{padding:7px 0}.compact .empty{padding:10px 12px;font-size:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:40;display:flex;gap:14px;align-items:center;max-width:calc(100% - 32px)}
+.toast button{background:none;border:0;color:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<header class="band hero">
+  <svg class="contours" aria-hidden="true" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice">
+    <g fill="none" stroke="var(--brown)" stroke-width="1.2">
+      <path d="M760 40c120-30 260 10 330 90s40 190-80 230-300 10-350-90 0-200 100-230z"/>
+      <path d="M800 90c90-20 190 10 240 70s20 140-70 170-220 0-255-70 10-150 85-170z"/>
+      <path d="M840 140c60-12 120 8 150 45s10 90-45 105-140-2-160-45 5-93 55-105z"/>
+      <path d="M880 185c30-6 60 5 75 22s4 44-22 52-70 0-80-22 4-46 27-52z"/>
+      <path d="M-40 330c160-60 320-40 420 10s240 70 360 30"/>
+      <path d="M-40 380c170-50 330-30 440 20s250 60 400 20"/>
+    </g>
+    <path d="M60 300C240 230 420 330 600 250S900 140 1150 210" fill="none" stroke="var(--accent)" stroke-width="3" stroke-dasharray="10 8" opacity=".7"/>
+  </svg>
+  <div class="in">
+    <div>
+      <p class="brand">Yuki's Budget</p>
+      <h1 id="hero-title">Next cheque</h1>
+      <div class="big" id="hero-amt">—</div>
+      <p class="sub" id="hero-sub">Loading…</p>
+    </div>
+    <div class="legend" id="hero-legend" aria-label="Where the next cheque goes"></div>
+  </div>
+  <div class="heads" id="heads"></div>
+</header>
+
+<nav class="jump" aria-label="Sections">
+  <a href="#todo">To do</a><a href="#extra">Extra pay</a><a href="#shifts">Shifts</a><a href="#spending">Spending</a><a href="#bills">Bills</a><a href="#split">Split rules</a><a href="#settings">Settings</a><a href="#history">History</a>
+</nav>
+
+<div class="band"><main class="in">
+  <div id="banners"></div>
+  <section class="panel" id="todo" aria-labelledby="h-todo"></section>
+
+  <section class="panel compact" id="extra" aria-labelledby="h-extra">
+    <div class="ph"><div><h3 id="h-extra">Extra pay</h3><p class="muted small" id="extra-hint">Tips, bonuses, side jobs: anything on top of your cheque.</p></div><b class="num" id="extra-tot"></b></div>
+    <form class="f" id="extra-form">
+      <label class="fl">Amount<input type="number" id="xf-amt" min="0" step="0.01" inputmode="decimal" required></label>
+      <label class="fl">Date<input type="date" id="xf-date" required></label>
+      <label class="fl">From<input type="text" id="xf-from" maxlength="60" placeholder="e.g. Tips"></label>
+      <label class="fl">Goes to<select id="xf-to"></select></label>
+      <button class="btn p" type="submit">Add extra</button>
+    </form>
+    <div id="extra-list"></div>
+  </section>
+
+  <section class="panel" id="shifts" aria-labelledby="h-shifts">
+    <div class="ph"><div><h2 id="h-shifts">Shifts</h2><p class="muted small" id="shifts-hint"></p></div></div>
+    <form class="f" id="shift-form">
+      <label class="fl">Date<input type="date" id="sf-date" required></label>
+      <label class="fl">Start<input type="time" id="sf-start" required></label>
+      <label class="fl">End<input type="time" id="sf-end" required></label>
+      <label class="fl">Unpaid break (min)<input type="number" id="sf-break" min="0" step="5" value="0" inputmode="numeric"></label>
+      <label class="fl">Note<input type="text" id="sf-note" maxlength="120" placeholder="Optional"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit" id="sf-save">Add shift</button><button class="btn q" type="button" id="sf-cancel" hidden>Cancel</button></div>
+    </form>
+    <div id="shift-list"></div>
+  </section>
+
+  <section class="panel" id="spending" aria-labelledby="h-spending">
+    <div class="ph"><div><h2 id="h-spending">Spending</h2><p class="muted small" id="spend-hint"></p></div></div>
+    <form class="f" id="exp-form">
+      <label class="fl">Amount<input type="number" id="ef-amt" min="0" step="0.01" inputmode="decimal" required></label>
+      <label class="fl">Category<select id="ef-cat"></select></label>
+      <label class="fl">Date<input type="date" id="ef-date" required></label>
+      <label class="fl">Note<input type="text" id="ef-note" maxlength="120" placeholder="Optional"></label>
+      <button class="btn p" type="submit">Add expense</button>
+    </form>
+    <div class="cols"><div id="cat-bars"></div><div id="exp-list"></div></div>
+  </section>
+
+  <section class="panel" id="bills" aria-labelledby="h-bills">
+    <div class="ph"><div><h2 id="h-bills">Bills</h2><p class="muted small">Monthly bills. Each one is paid from the account you pick, and the split makes sure that account gets enough before the next cheque.</p></div></div>
+    <form class="f" id="bill-form">
+      <label class="fl">Bill<input type="text" id="bf-name" maxlength="60" required placeholder="e.g. Phone"></label>
+      <label class="fl">Per month<input type="number" id="bf-amt" min="0" step="0.01" inputmode="decimal" required></label>
+      <label class="fl">Day of month<input type="number" id="bf-day" min="1" max="31" inputmode="numeric" placeholder="Blank = spread"></label>
+      <label class="fl">Paid from<select id="bf-from"></select></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit" id="bf-save">Add bill</button><button class="btn q" type="button" id="bf-cancel" hidden>Cancel</button></div>
+    </form>
+    <div id="bill-list"></div>
+  </section>
+
+  <section class="panel" id="split" aria-labelledby="h-split">
+    <div class="ph"><div><h2 id="h-split">Split rules</h2><p class="muted small">How each cheque is shared out. Bill accounts always get at least what's due before the next cheque; whatever's left is spending money, kept in the account you pick in Settings.</p></div></div>
+    <div class="cols"><div id="rule-sliders" style="display:grid;gap:12px"></div><div id="rule-preview"></div></div>
+  </section>
+
+  <section class="panel" id="settings" aria-labelledby="h-settings">
+    <div class="ph"><div><h2 id="h-settings">Settings</h2></div></div>
+    <div class="cols">
+      <form class="f" id="pay-form" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <h3 style="grid-column:1/-1">Pay</h3>
+        <label class="fl">Hourly rate ($)<input type="number" id="pf-rate" min="0" step="0.01" inputmode="decimal"></label>
+        <label class="fl">Rate starts on<input type="date" id="pf-from"></label>
+        <label class="fl">Vacation pay %<input type="number" id="pf-vac" min="0" max="20" step="0.5" inputmode="decimal"></label>
+        <label class="fl">Taken off (tax etc.) %<input type="number" id="pf-ded" min="0" max="60" step="0.5" inputmode="decimal"></label>
+        <label class="fl" style="grid-column:1/-1">Each cheque pays for
+          <select id="pf-lag"><option value="1">The half-month before (paid on the 15th for the 16th–end of last month)</option><option value="0">The same half-month (paid on the 15th for the 1st–15th)</option></select></label>
+        <label class="fl" style="grid-column:1/-1">If payday lands on a weekend
+          <select id="pf-wk"><option value="1">Paid the Friday before</option><option value="0">Paid on the date anyway</option></select></label>
+        <button class="btn p" type="submit">Save pay settings</button>
+        <p class="small muted" style="grid-column:1/-1" id="rate-hist"></p>
+      </form>
+      <div style="display:grid;gap:16px">
+        <form class="f" id="acct-form" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+          <h3 style="grid-column:1/-1">Accounts and goals</h3>
+          <div id="acct-names" style="display:contents"></div>
+          <label class="fl" style="grid-column:1/-1">Spending money lives in<select id="gf-spend"></select></label>
+          <datalist id="bank-list"><option value="Scotia"><option value="RBC"><option value="CIBC"><option value="KOHO"></datalist>
+          <div style="grid-column:1/-1;display:grid;gap:10px"><h3>Credit cards <span class="muted small">(what you owe on each)</span></h3><div id="card-edit" style="display:grid;gap:10px"></div><button class="btn q" type="button" id="cd-add" style="justify-self:start">Add a card</button></div>
+          <label class="fl">Savings now ($)<input type="number" id="gf-save" min="0" step="0.01" inputmode="decimal"></label>
+          <label class="fl">Savings goal ($)<input type="number" id="gf-goal" min="0" step="10" inputmode="decimal"></label>
+          <button class="btn p" type="submit">Save accounts</button>
+        </form>
+        <form class="f" id="cat-form" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto">
+          <h3 style="grid-column:1/-1">Spending categories <span class="muted small">(budget per pay period)</span></h3>
+          <div id="cat-edit" style="display:contents"></div>
+          <label class="fl">New category<input type="text" id="cf-name" maxlength="30"></label>
+          <label class="fl">Budget ($)<input type="number" id="cf-budget" min="0" step="5" inputmode="decimal"></label>
+          <button class="btn q" type="button" id="cf-add">Add</button>
+          <button class="btn p" type="submit" style="grid-column:1/-1">Save categories</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="history" aria-labelledby="h-history">
+    <div class="ph"><div><h2 id="h-history">History</h2><p class="muted small">Every payday with shifts or a deposit.</p></div></div>
+    <div id="hist"></div>
+  </section>
+  <footer id="foot"></footer>
+</main></div>
+<div id="toast-slot" aria-live="polite"></div>
+<!--SNAPSHOT-->
+<script>
+{
+'use strict';
+/* ---------- helpers ---------- */
+const money=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
+const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=x=>Math.round((Number(x)||0)*100)/100;
+const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
+const dayNum=iso=>{const p=String(iso).split('-').map(Number);return Math.round(Date.UTC(p[0],p[1]-1,p[2])/864e5)};
+const isoOf=n=>new Date(n*864e5).toISOString().slice(0,10);
+const parts=n=>{const d=new Date(n*864e5);return{y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),w:d.getUTCDay()}};
+const today=()=>{const t=new Date();return Math.round(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/864e5)};
+const dim=(y,m)=>new Date(Date.UTC(y,m+1,0)).getUTCDate();
+const fMD=n=>{const p=parts(n);return M[p.m]+' '+p.d};
+const fWMD=n=>{const p=parts(n);return W[p.w]+', '+M[p.m]+' '+p.d};
+const rel=n=>{const d=n-today();return d===0?'today':d===1?'tomorrow':d===-1?'yesterday':d>1?'in '+d+' days':(-d)+' days ago'};
+const fT=t=>{if(!t)return'';const[h,mi]=t.split(':').map(Number);return(h%12||12)+(mi?':'+String(mi).padStart(2,'0'):'')+(h<12?' AM':' PM')};
+const bigM=v=>{const s=money.format(v||0),i=s.lastIndexOf('.');return esc(s.slice(0,i))+'<small>'+esc(s.slice(i))+'</small>'};
+const rid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const merge=(a,b)=>{const o=Object.assign({},a||{});for(const k of Object.keys(b||{})){const v=b[k];o[k]=v&&typeof v==='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])?merge(o[k],v):v}return o};
+
+const KEYS=['chq','td','koho','card','savings'];
+const COLOR={chq:'var(--c-chq)',td:'var(--c-td)',koho:'var(--c-koho)',card:'var(--c-card)',savings:'var(--c-save)'};
+const ROLE={chq:'Pay lands here · spending money',td:'Fixed bills',koho:'Subscriptions',card:'Paying down the cards',savings:'Savings'};
+/* Spending money stays where pay lands (chq) or is moved to KOHO (spendAcct 'koho'). Bills can also be paid straight from where pay lands. */
+const spendIn=()=>S.settings.spendAcct==='koho'?'koho':'chq';
+const roleOf=k=>spendIn()==='koho'&&k==='chq'?'Pay lands here · bills paid from it':spendIn()==='koho'&&k==='koho'?'Spending money + subscriptions':ROLE[k];
+const DEFAULTS={
+  rate:null,rates:[],vacPct:4,deductPct:10,lagHalf:1,weekendEarly:true,
+  accounts:{chq:'Chequing',td:'TD',koho:'KOHO',card:'Credit cards',savings:'Savings'},
+  rules:{tdPct:13,tdMin:0,kohoPct:5,kohoMin:0,cardPct:25,savingsPct:17},
+  spendAcct:'chq',cardPaidOff:false,cardBalance:null,cards:[],savingsStart:0,savingsGoal:1000,
+  categories:[{id:'groceries',name:'Groceries',budget:0},{id:'eating',name:'Eating out',budget:0},{id:'transport',name:'Transport',budget:0},{id:'fun',name:'Fun',budget:0},{id:'personal',name:'Personal',budget:0},{id:'other',name:'Other',budget:0}]
+};
+const S={mode:'loading',loaded:false,settings:merge(DEFAULTS,{}),shifts:[],extras:[],cheques:[],bills:[],expenses:[],editShift:null,editBill:null,cardDraft:null,draftAmt:'',confirmFor:null,catDraft:null,plan:null};
+let refs=null;
+
+/* ---------- pay engine: twice-a-month paydays (15th and last day) ---------- */
+/* A "half" is a numbered half-month: k = (year*12+month)*2 + (0 for 1st–15th, 1 for 16th–end). */
+const halfOf=n=>{const p=parts(n);return(p.y*12+p.m)*2+(p.d<=15?0:1)};
+const halfRange=k=>{const ym=Math.floor(k/2),y=Math.floor(ym/12),m=ym%12,h=k%2;const s=dayNum(y+'-'+String(m+1).padStart(2,'0')+'-01');return h===0?[s,s+14]:[s+15,s+dim(y,m)-1]};
+const nominalPayday=k=>halfRange(k)[1];
+const payday=k=>{let n=nominalPayday(k);if(S.settings.weekendEarly){const w=parts(n).w;if(w===6)n-=1;else if(w===0)n-=2}return n};
+const chequeId=k=>isoOf(nominalPayday(k));
+const kOfId=id=>halfOf(dayNum(id));
+const periodOf=k=>halfRange(k-(Number(S.settings.lagHalf)?1:0));
+const windowOf=k=>[payday(k),payday(k+1)-1];
+const nextK=n=>{let k=halfOf(n)-1;while(payday(k)<n)k++;return k};
+const curK=n=>{let k=halfOf(n)+1;while(payday(k)>n)k--;return k};
+function rateOn(iso){const st=S.settings,h=(st.rates||[]).filter(r=>r&&r.from&&r.rate!=null).sort((a,b)=>a.from<b.from?-1:1);let r=null;for(const x of h)if(x.from<=iso)r=Number(x.rate);return r!=null?r:num(st.rate)}
+function hoursOf(s){if(!s.start||!s.end)return 0;const[a,b]=s.start.split(':').map(Number),[c,d]=s.end.split(':').map(Number);let m=(c*60+d)-(a*60+b);if(m<=0)m+=1440;m-=Number(s.breakMin)||0;return Math.max(0,m)/60}
+function expectedFor(k){
+  const[ps,pe]=periodOf(k),st=S.settings,vac=1+(Number(st.vacPct)||0)/100,ded=1-(Number(st.deductPct)||0)/100,t=today();
+  let hours=0,gross=0,count=0,done=0,noRate=false;
+  for(const s of S.shifts){const n=dayNum(s.date);if(n<ps||n>pe)continue;const h=hoursOf(s),r=rateOn(s.date);if(r==null)noRate=true;hours+=h;gross+=h*(r||0)*vac;count++;if(n<t)done++}
+  return{k,periodStart:ps,periodEnd:pe,hours:Math.round(hours*100)/100,gross:r2(gross),net:r2(gross*ded),count,done,partial:pe>=t,noRate};
+}
+/* ---------- credit cards: settings.cards = [{id,name,balance,asOf}] (older pages kept one cardBalance) ---------- */
+function cardsList(){const st=S.settings;let cs=Array.isArray(st.cards)?st.cards.filter(c=>c&&c.id):[];if(!cs.length&&num(st.cardBalance)!=null)cs=[{id:'card',name:'Credit card',balance:num(st.cardBalance),asOf:''}];return cs}
+function cardPaidSince(c){let t=0;for(const ch of S.cheques){if(!hasActual(ch)||!ch.moved||!ch.split||!Array.isArray(ch.split.cards))continue;const at=ch.moved['card:'+c.id];if(!at||(c.asOf&&String(at).slice(0,10)<c.asOf))continue;const p=ch.split.cards.find(x=>x.id===c.id);if(p)t+=Number(p.amount)||0}for(const x of S.extras){if(x.to!=='card:'+c.id||(c.asOf&&x.date<c.asOf))continue;t+=Number(x.amount)||0}return r2(t)}
+function cardOwed(c){const b=num(c.balance);return b==null?null:r2(Math.max(0,b-cardPaidSince(c)))}
+function fromOf(b){const f=b.from||'td';if(f==='card'){const c=cardsList()[0];return'card:'+(c?c.id:'card')}return f}
+function fromName(f){if(f==='chq')return acctName('chq');if(f.slice(0,5)==='card:'){const c=cardsList().find(x=>'card:'+x.id===f);return c?c.name:'Credit card'}return acctName(f)}
+function cardParts(sp){if(!sp)return[];if(Array.isArray(sp.cards))return sp.cards;return sp.card>0?[{id:'card',name:'Credit card',amount:sp.card,bills:sp.cardBillTotal||0}]:[]}
+/* ---------- split engine ---------- */
+function billMonthly(b){return b&&b.amount!=null&&b.amount!==''?r2(b.amount):0}
+function billsIn(from,start,end){const out=[];for(const b of S.bills){if(fromOf(b)!==from)continue;const a=billMonthly(b);if(!a)continue;const d=Number(b.day);if(d>=1&&d<=31){for(let n=start;n<=end;n++){const p=parts(n);if(p.d===Math.min(d,dim(p.y,p.m)))out.push({name:b.name,amount:a,day:n})}}else out.push({name:b.name,amount:r2(a/2),day:null})}return out}
+function compute(amount,k,override){
+  amount=r2(Math.max(0,Number(amount)||0));
+  const st=S.settings,P=merge(st.rules,override&&override.rules),paidOff=override&&override.cardPaidOff!=null?override.cardPaidOff:!!st.cardPaidOff;
+  const[ws,we]=windowOf(k),notes=[],pc=x=>r2(amount*(Number(P[x])||0)/100),sum=l=>r2(l.reduce((a,b)=>a+b.amount,0));
+  const cards=cardsList(),chqB=billsIn('chq',ws,we),chqT=sum(chqB),tdB=billsIn('td',ws,we),kB=billsIn('koho',ws,we),cB=cards.flatMap(c=>billsIn('card:'+c.id,ws,we)),tdT=sum(tdB),kT=sum(kB),cT=sum(cB);
+  let td=Math.max(pc('tdPct'),Number(P.tdMin)||0,tdT),koho=Math.max(pc('kohoPct'),Number(P.kohoMin)||0,kT);
+  if(td>pc('tdPct')+.004)notes.push(st.accounts.td+' gets '+money.format(td)+' (more than '+P.tdPct+'%) so its bills are covered.');
+  if(koho>pc('kohoPct')+.004)notes.push(st.accounts.koho+' gets '+money.format(koho)+' (more than '+P.kohoPct+'%) so its bills are covered.');
+  if(chqT)notes.push(money.format(chqT)+' stays in '+acctName('chq')+' for '+chqB.map(b=>b.name).join(', ')+'.');
+  if(td+koho+chqT>amount){notes.push('This cheque is '+money.format(r2(td+koho+chqT-amount))+' short of the bills before the next one.');const room=Math.max(0,amount-chqT);koho=Math.min(koho,room);td=Math.max(0,room-koho)}
+  td=r2(td);koho=r2(koho);
+  /* The card share is shared between the cards in proportion to what each still needs (balance owed + its bills before the next cheque). */
+  let card=paidOff?0:pc('cardPct'),extra=0,parts=[];
+  if(!paidOff){
+    const caps=cards.map(c=>{const ow=cardOwed(c),bl=sum(billsIn('card:'+c.id,ws,we));return{id:c.id,name:c.name,bills:bl,cap:ow==null?null:r2(ow+bl)}});
+    if(!caps.length)parts=card>0?[{id:'card',name:'Credit card',amount:card,bills:0}]:[];
+    else if(caps.some(c=>c.cap==null))parts=caps.map(c=>({id:c.id,name:c.name,bills:c.bills,amount:r2(card/caps.length)}));
+    else{const tot=r2(caps.reduce((a,c)=>a+c.cap,0));if(card>tot){extra=r2(card-tot);card=tot;notes.push(tot?'Your cards only need '+money.format(tot)+', so the extra goes to savings.':'Your cards are paid off, so their share goes to savings.')}
+      parts=caps.map(c=>({id:c.id,name:c.name,bills:c.bills,amount:tot?r2(card*c.cap/tot):0}))}
+  }
+  const fixParts=total=>{const s0=r2(parts.reduce((a,p)=>a+p.amount,0));if(!parts.length)return;if(s0>0&&Math.abs(s0-total)>.004){parts.forEach(p=>p.amount=r2(p.amount*total/s0))}const d=r2(total-parts.reduce((a,p)=>a+p.amount,0));if(d)parts[parts.length-1].amount=r2(parts[parts.length-1].amount+d)};
+  fixParts(card);
+  let savings=r2(pc('savingsPct')+(paidOff?pc('cardPct'):0)+extra),chq=r2(amount-td-koho-card-savings);
+  if(chq<chqT-.004){let gap=r2(chqT-chq);const fs=Math.min(gap,savings);savings=r2(savings-fs);gap-=fs;const fc=Math.min(gap,card);card=r2(card-fc);fixParts(card);notes.push('Savings'+(fc?' and the cards':'')+' got less this time so the bills fit.');chq=r2(amount-td-koho-card-savings)}
+  const spend=r2(Math.max(0,chq-chqT)),sa=spendIn(),kohoSubs=koho;
+  if(sa==='koho'){koho=r2(koho+spend);chq=r2(chq-spend)}
+  return{amount,k,td,koho,kohoSubs,spend,spendAcct:sa,chqBills:chqB,chqBillTotal:chqT,card,cards:parts.filter(p=>p.amount>0),savings,chq,tdBills:tdB,kohoBills:kB,cardBills:cB,tdBillTotal:tdT,kohoBillTotal:kT,cardBillTotal:cT,notes,window:[ws,we]};
+}
+/* ---------- derived ---------- */
+const chequeDoc=k=>S.cheques.find(c=>c.id===chequeId(k));
+const hasActual=c=>c&&c.actual&&c.actual.amount!=null;
+function latestActual(){return S.cheques.filter(hasActual).sort((a,b)=>a.id<b.id?1:-1)[0]||null}
+function nextUnpaidK(){const t=today();let k=nextK(t-3);for(let i=0;i<6;i++,k++){if(!hasActual(chequeDoc(k)))return k}return nextK(t)}
+function splitFor(k){const c=chequeDoc(k);if(hasActual(c))return c.split||compute(c.actual.amount,k);const e=expectedFor(k);return e.net>0?compute(e.net,k):null}
+const spendOf=sp=>sp?(sp.spend!=null?sp.spend:sp.chq):0;
+function savingsTotal(){let t=Number(S.settings.savingsStart)||0;for(const c of S.cheques)if(hasActual(c)&&c.moved&&c.moved.savings&&c.split)t+=Number(c.split.savings)||0;for(const x of S.extras)if(x.to==='savings')t+=Number(x.amount)||0;return r2(t)}
+function extraIn(ws,we,to){let t=0;for(const x of S.extras){const n=dayNum(x.date);if(n<ws||n>we||(to&&x.to!==to))continue;t+=Number(x.amount)||0}return r2(t)}
+const extraTo=to=>to==='chq'?acctName(spendIn())+' (spending money)':to==='savings'?acctName('savings'):fromName(to||'chq');
+function spendWindow(){const k=curK(today());return{k,w:windowOf(k)}}
+function spentIn(ws,we){const by={};let tot=0;for(const e of S.expenses){const n=dayNum(e.date);if(n<ws||n>we)continue;by[e.cat]=r2((by[e.cat]||0)+Number(e.amount||0));tot+=Number(e.amount||0)}return{by,tot:r2(tot)}}
+
+/* ---------- rendering ---------- */
+const chip=(t,c)=>'<span class="chip '+c+'">'+esc(t)+'</span>';
+const acctName=k=>S.settings.accounts[k]||k;
+function legendRows(sp){
+  if(!sp)return'<p class="muted small">Add shifts and set your hourly rate to see where the next cheque goes.</p>';
+  const rows=[];for(const k of KEYS){if(k==='card'){cardParts(sp).forEach((p,i)=>rows.push({c:COLOR.card,o:1-i*.22,n:p.name,r:'credit card',a:p.amount}))}else rows.push({c:COLOR[k],o:1,n:acctName(k),r:k==='chq'?(sp.spendAcct==='koho'?'kept for bills':'spending money'):k==='koho'&&sp.spendAcct==='koho'?'spending money + subscriptions':ROLE[k].toLowerCase(),a:sp[k]})}
+  const rs=rows.filter(r=>r.a>0);
+  return'<div class="route" role="img" aria-label="Split of '+esc(money.format(sp.amount))+'">'+rs.map(r=>'<span style="width:'+(r.a/sp.amount*100)+'%;background:'+r.c+';opacity:'+r.o+'"></span>').join('')+'</div>'+
+    rs.map(r=>'<div class="row"><span class="sw" style="background:'+r.c+';opacity:'+r.o+'"></span><span>'+esc(r.n)+' <span class="muted small">· '+esc(r.r)+'</span></span><b class="num">'+esc(money.format(r.a))+'</b></div>').join('');
+}
+function renderHero(){
+  const t=today(),k=nextUnpaidK(),e=expectedFor(k),pd=payday(k),la=latestActual();
+  $('#hero-title').textContent='Next cheque · '+fWMD(pd);
+  $('#hero-amt').innerHTML=bigM(e.net);
+  let sub;
+  if(!S.loaded)sub='Loading…';
+  else if(e.noRate)sub='Set your hourly rate in Settings to estimate this cheque.';
+  else if(!e.count)sub='No shifts logged for '+fMD(e.periodStart)+'–'+fMD(e.periodEnd)+' yet. Payday is '+rel(pd)+'.';
+  else sub='Estimated from '+e.count+' shift'+(e.count>1?'s':'')+' ('+e.hours+' h) worked '+fMD(e.periodStart)+'–'+fMD(e.periodEnd)+', after '+S.settings.deductPct+'% off. Payday is '+rel(pd)+'.'+(e.partial?' More shifts may still be added.':'');
+  $('#hero-sub').textContent=sub;
+  $('#hero-legend').innerHTML=legendRows(e.net>0?compute(e.net,k):null);
+  const {k:ck,w}=spendWindow(),sp=splitFor(ck),spent=spentIn(w[0],w[1]),left=sp?r2(spendOf(sp)+extraIn(w[0],w[1],'chq')-spent.tot):null;
+  const ce=expectedFor(nextK(t)),sv=savingsTotal(),goal=Number(S.settings.savingsGoal)||0,cs=cardsList(),owed=cs.map(c=>({n:c.name,o:cardOwed(c)})),known=owed.filter(x=>x.o!=null),bal=known.length?r2(known.reduce((a,x)=>a+x.o,0)):null;
+  const H=(l,v,s,c)=>'<div class="head"><span class="l">'+esc(l)+'</span><b class="'+(c||'')+'">'+v+'</b><span class="s">'+esc(s)+'</span></div>';
+  $('#heads').innerHTML=
+    H('Left to spend',left==null?'—':esc(money.format(left)),left==null?'Shows once a cheque is split':'In '+acctName(sp&&sp.spendAcct||spendIn())+' until '+fMD(w[1]),left==null?'':left<0?'bad':left<50?'warn':'good')+
+    H('Hours this period',esc(String(ce.hours)),ce.count+' shift'+(ce.count===1?'':'s')+' · '+fMD(ce.periodStart)+'–'+fMD(ce.periodEnd))+
+    H('Savings',esc(money.format(sv)),goal?Math.round(Math.min(100,sv/goal*100))+'% of '+money.format(goal):'No goal set',sv>0?'good':'')+
+    H('Credit cards owed',S.settings.cardPaidOff?'Paid off':bal==null?'—':esc(money.format(bal)),S.settings.cardPaidOff?'Card share goes to savings':bal==null?'Add your cards in Settings':owed.map(x=>x.n+' '+(x.o==null?'?':money.format(x.o))).join(' · '),bal?'warn':'');
+}
+function renderTodo(){
+  const el=$('#todo'),t=today(),k=nextUnpaidK(),pd=payday(k),e=expectedFor(k),la=latestActual();
+  let h='';
+  const due=pd-t<=1||S.confirmFor===k;
+  h+='<div class="ph"><div><h2 id="h-todo">'+(due?'Confirm your cheque':'Move the money')+'</h2><p class="muted small">'+(due?'Payday is '+esc(rel(pd))+' ('+esc(fWMD(pd))+').':'Next payday is '+esc(fWMD(pd))+', '+esc(rel(pd))+'.')+'</p></div>'+(due?'':'<button class="lk" type="button" data-a="confirm-early" data-k="'+k+'">Record this deposit now</button>')+'</div>';
+  if(due){
+    const val=S.draftAmt!==''?S.draftAmt:(e.net>0?e.net.toFixed(2):'');
+    h+='<form class="confirm" id="conf-form"><p>Enter the amount that landed in '+esc(acctName('chq'))+' for <b>'+esc(fWMD(pd))+'</b>'+(e.net>0?' (estimate '+esc(money.format(e.net))+')':'')+'. The split works itself out.</p>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><label class="fl" style="flex:1 1 180px">Amount deposited<input type="number" id="conf-amt" step="0.01" min="0" inputmode="decimal" value="'+esc(val)+'" required></label>'+
+      '<button class="btn p" type="submit" data-k="'+k+'">Confirm and split</button>'+(S.confirmFor===k?'<button class="btn q" type="button" data-a="confirm-cancel">Not now</button>':'')+'</div><p class="small muted" id="conf-prev"></p></form>';
+  }
+  if(la){
+    const lk=kOfId(la.id),sp=la.split||compute(la.actual.amount,lk),m=la.moved||{};
+    const rows=[];if(sp.td>0)rows.push({x:'td',to:acctName('td'),a:sp.td,c:COLOR.td,o:1,role:ROLE.td,b:sp.tdBillTotal});if(sp.koho>0)rows.push({x:'koho',to:acctName('koho'),a:sp.koho,c:COLOR.koho,o:1,role:sp.spendAcct==='koho'?'Spending money '+money.format(sp.spend)+(sp.kohoSubs>0?' + '+money.format(sp.kohoSubs)+' for subscriptions':''):ROLE.koho,b:sp.kohoBillTotal});
+    cardParts(sp).forEach((p,i)=>{if(p.amount>0)rows.push({x:'card:'+p.id,to:p.name,a:p.amount,c:COLOR.card,o:1-i*.22,role:'Credit card payment',b:p.bills})});if(sp.savings>0)rows.push({x:'savings',to:acctName('savings'),a:sp.savings,c:COLOR.save||COLOR.savings,o:1,role:ROLE.savings,b:0});
+    const n=rows.filter(r=>m[r.x]||(r.x==='card:card'&&m.card)).length;
+    h+='<p class="small muted">From your <b>'+esc(fWMD(payday(lk)))+'</b> cheque of '+esc(money.format(la.actual.amount))+'. '+(n===rows.length?'Everything is moved.':'Tick each transfer once it\'s sent.')+'</p><div class="list">';
+    for(const r of rows){const done=!!m[r.x];h+='<div class="move'+(done?' done':'')+'"><span class="bar" style="background:'+r.c+';opacity:'+r.o+'"></span><div><b>'+esc(acctName('chq'))+' → '+esc(r.to)+'</b><div class="small muted">'+esc(r.role)+(r.b?' · '+esc(money.format(r.b))+' of it is for bills':'')+'</div></div><span class="a">'+esc(money.format(r.a))+'</span>'+
+      '<button type="button" class="tick" data-a="move" data-id="'+esc(la.id)+'" data-x="'+esc(r.x)+'" aria-pressed="'+done+'">'+(done?'✓ Sent':'Mark as sent')+'</button></div>'}
+    if(sp.chq>0)h+='<div class="move"><span class="bar" style="background:'+COLOR.chq+'"></span><div><b>Stays in '+esc(acctName('chq'))+'</b><div class="small muted">'+(sp.spendAcct==='koho'?'For '+esc((sp.chqBills||[]).map(b=>b.name).join(', ')||'bills paid from here'):'Spending money until '+esc(fMD(payday(lk+1)-1))+(sp.chqBillTotal?' · '+esc(money.format(sp.chqBillTotal))+' of it is for bills':''))+'</div></div><span class="a">'+esc(money.format(sp.chq))+'</span></div>';
+    h+='</div>';
+    if(sp.notes&&sp.notes.length)h+='<div class="banner">'+sp.notes.map(esc).join(' ')+'</div>';
+    h+='<p><button class="lk d" type="button" data-a="unconfirm" data-id="'+esc(la.id)+'">Undo this deposit</button></p>';
+  }else if(!due)h+='<div class="empty">No deposits yet. The day before payday, enter what landed and the transfers to make show up here.</div>';
+  el.innerHTML=h;
+  const ca=$('#conf-amt');if(ca){const upd=()=>{S.draftAmt=ca.value;const v=num(ca.value);$('#conf-prev').textContent=v?'Split: '+['td','koho','card','savings','chq'].map(x=>acctName(x)+' '+money.format(compute(v,k)[x])).join(' · '):''};ca.oninput=upd;upd()}
+}
+function renderShifts(){
+  const t=today(),ks=new Set();
+  for(const s of S.shifts){const n=dayNum(s.date);let k=halfOf(n)+(Number(S.settings.lagHalf)?1:0);ks.add(k)}
+  ks.add(nextK(t));
+  const list=[...ks].sort((a,b)=>b-a);
+  $('#shifts-hint').textContent='Log each shift you work. Hours × '+(rateOn(isoOf(t))!=null?money.format(rateOn(isoOf(t)))+'/h':'your rate')+' + '+S.settings.vacPct+'% vacation pay, minus '+S.settings.deductPct+'%.';
+  if(!S.shifts.length){$('#shift-list').innerHTML='<div class="empty">No shifts yet. Add the first one above; the next cheque estimate fills in as you go.</div>';return}
+  $('#shift-list').innerHTML=list.map(k=>{
+    const e=expectedFor(k),[ps,pe]=periodOf(k);const rows=S.shifts.filter(s=>{const n=dayNum(s.date);return n>=ps&&n<=pe}).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1));
+    if(!rows.length&&k!==nextK(t))return'';
+    return'<div class="per"><h3>'+esc(fMD(ps)+'–'+fMD(pe))+' <span class="muted small">paid '+esc(fWMD(payday(k)))+'</span> <span class="num small">'+e.hours+' h · '+esc(money.format(e.net))+'</span></h3><div class="list">'+
+      (rows.length?rows.map(s=>{const h=hoursOf(s),r=rateOn(s.date);return'<div class="it"><div><b>'+esc(fWMD(dayNum(s.date)))+'</b> <span class="muted">'+esc(fT(s.start)+'–'+fT(s.end))+(Number(s.breakMin)?' · '+esc(s.breakMin)+' min break':'')+'</span>'+(s.note?'<div class="m">'+esc(s.note)+'</div>':'')+'</div><span class="a">'+(Math.round(h*100)/100)+' h<div class="m">'+(r==null?'no rate':esc(money.format(h*r)))+'</div></span>'+
+        '<div class="acts"><button class="lk" type="button" data-a="edit-shift" data-id="'+esc(s.id)+'">Edit</button><button class="lk d" type="button" data-a="del-shift" data-id="'+esc(s.id)+'">Delete</button></div></div>'}).join(''):'<p class="muted small">No shifts in this period yet.</p>')+'</div></div>';
+  }).join('');
+}
+function renderSpending(){
+  const{k,w}=spendWindow(),sp=splitFor(k),spent=spentIn(w[0],w[1]),cats=S.settings.categories||[],xc=extraIn(w[0],w[1],'chq');
+  $('#ef-cat').innerHTML=cats.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  const budTot=r2(cats.reduce((a,c)=>a+(Number(c.budget)||0),0));
+  $('#spend-hint').textContent='This pay period: '+fMD(w[0])+'–'+fMD(w[1])+'. '+(sp?'Spending money in '+acctName(sp.spendAcct||spendIn())+' '+money.format(spendOf(sp))+(xc?' plus '+money.format(xc)+' extra':'')+', spent '+money.format(spent.tot)+', '+money.format(r2(spendOf(sp)+xc-spent.tot))+' left.':'Spent '+money.format(spent.tot)+' so far.');
+  let h='<h3>By category</h3>';
+  if(sp&&budTot>spendOf(sp)+.004)h+='<div class="banner" style="margin-top:8px">Your category budgets add up to '+esc(money.format(budTot))+', more than this cheque\'s spending money ('+esc(money.format(spendOf(sp)))+').</div>';
+  h+=cats.map(c=>{const s=spent.by[c.id]||0,b=Number(c.budget)||0,p=b?Math.min(100,s/b*100):0,cls=b&&s>b?'over':b&&s>b*.85?'near':'';
+    return'<div class="cat"><div class="t"><span>'+esc(c.name)+'</span><span class="num">'+esc(money.format(s))+(b?' <span class="muted">of '+esc(money.format(b))+'</span>':'')+'</span></div>'+(b?'<div class="meter"><span class="'+cls+'" style="width:'+p+'%"></span></div><span class="small '+(s>b?'bad':'muted')+'">'+(s>b?esc(money.format(r2(s-b)))+' over':esc(money.format(r2(b-s)))+' left')+'</span>':'<span class="small muted">No budget set</span>')+'</div>'}).join('');
+  const other=Object.keys(spent.by).filter(id=>!cats.some(c=>c.id===id));
+  if(other.length)h+='<p class="small muted">Plus '+esc(money.format(r2(other.reduce((a,id)=>a+spent.by[id],0))))+' in categories you removed.</p>';
+  $('#cat-bars').innerHTML=h;
+  const ex=S.expenses.filter(e=>{const n=dayNum(e.date);return n>=w[0]&&n<=w[1]}).sort((a,b)=>a.date<b.date?1:-1);
+  const cn=id=>(cats.find(c=>c.id===id)||{name:'Removed category'}).name;
+  $('#exp-list').innerHTML='<h3>This period</h3>'+(ex.length?'<div class="list">'+ex.map(e=>'<div class="it"><div><b>'+esc(cn(e.cat))+'</b> <span class="muted">'+esc(fMD(dayNum(e.date)))+'</span>'+(e.note?'<div class="m">'+esc(e.note)+'</div>':'')+'</div><span class="a">'+esc(money.format(e.amount))+'</span><div class="acts"><button class="lk d" type="button" data-a="del-exp" data-id="'+esc(e.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty" style="margin-top:8px">Nothing spent yet this period.</div>');
+}
+function renderExtra(){
+  const sel=$('#xf-to'),cur=sel.value;sel.innerHTML=['chq','savings'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(extraTo(x))+'</option>').join('');if(cur)sel.value=cur;if(!sel.value)sel.value='chq';
+  const{w}=spendWindow(),xs=S.extras.filter(x=>{const n=dayNum(x.date);return n>=w[0]&&n<=w[1]}).sort((a,b)=>a.date<b.date?1:-1),tot=extraIn(w[0],w[1]);
+  $('#extra-tot').textContent=xs.length?'+'+money.format(tot):'';
+  $('#extra-hint').textContent='Tips, bonuses, side jobs: anything on top of your cheque. This period: '+fMD(w[0])+'–'+fMD(w[1])+'.';
+  $('#extra-list').innerHTML=xs.length?'<div class="list">'+xs.map(x=>'<div class="it"><div><b>'+esc(x.from||'Extra pay')+'</b> <span class="muted">'+esc(fMD(dayNum(x.date)))+'</span><div class="m">To '+esc(extraTo(x.to))+'</div></div><span class="a">+'+esc(money.format(x.amount))+'</span><div class="acts"><button class="lk d" type="button" data-a="del-extra" data-id="'+esc(x.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty">No extra pay this period.</div>';
+}
+function renderBills(){
+  $('#bf-from').innerHTML=['chq','td','koho'].concat(cardsList().map(c=>'card:'+c.id)).map(x=>'<option value="'+esc(x)+'">'+esc(fromName(x))+'</option>').join('');
+  const bs=S.bills.slice().sort((a,b)=>fromOf(a).localeCompare(fromOf(b))||(Number(a.day)||99)-(Number(b.day)||99));
+  const tot=r2(bs.reduce((a,b)=>a+billMonthly(b),0));
+  $('#bill-list').innerHTML=bs.length?'<div class="list">'+bs.map(b=>'<div class="it"><div><b>'+esc(b.name)+'</b> '+chip(fromName(fromOf(b)),'c-mut')+'<div class="m">'+(Number(b.day)?'Due on the '+esc(b.day)+(['th','st','nd','rd'][(Number(b.day)%100-20)%10]||['th','st','nd','rd'][Number(b.day)%100]||'th'):'Spread across both cheques')+'</div></div><span class="a">'+esc(money.format(billMonthly(b)))+'<div class="m">a month</div></span><div class="acts"><button class="lk" type="button" data-a="edit-bill" data-id="'+esc(b.id)+'">Edit</button><button class="lk d" type="button" data-a="del-bill" data-id="'+esc(b.id)+'">Delete</button></div></div>').join('')+'</div><p class="small"><b class="num">'+esc(money.format(tot))+'</b> <span class="muted">a month in bills</span></p>':'<div class="empty">No bills yet.</div>';
+}
+function renderRules(){
+  const st=S.settings,P=S.plan||Object.assign({},st.rules),po=S.plan?S.planPaid:!!st.cardPaidOff;
+  const sl=(key,label,max)=>'<div class="sl"><div class="t"><label for="rl-'+key+'">'+esc(label)+'</label><b class="num" id="rv-'+key+'">'+P[key]+'%</b></div><input type="range" id="rl-'+key+'" data-key="'+key+'" min="0" max="'+max+'" step="1" value="'+(Number(P[key])||0)+'"></div>';
+  $('#rule-sliders').innerHTML=sl('tdPct','To '+acctName('td')+' (fixed bills)',40)+sl('kohoPct','To '+acctName('koho')+' (subscriptions'+(spendIn()==='koho'?', on top of spending money':'')+')',20)+(po?'':sl('cardPct','To '+acctName('card'),60))+sl('savingsPct','To '+acctName('savings'),80)+
+    '<label class="fl" style="flex-direction:row"><span><input type="checkbox" id="rl-paid" '+(po?'checked':'')+' style="width:auto;min-height:0;margin-right:8px">The cards are paid off (their share goes to savings)</span></label>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn p" type="button" data-a="rules-save"'+(S.plan?'':' disabled')+'>Save these rules</button>'+(S.plan?'<button class="btn q" type="button" data-a="rules-reset">Reset</button>':'')+'</div>';
+  renderRulePreview();
+}
+function renderRulePreview(){
+  const st=S.settings,P=S.plan||Object.assign({},st.rules),po=S.plan?S.planPaid:!!st.cardPaidOff;
+  const k=nextUnpaidK(),e=expectedFor(k),amt=e.net>0?e.net:500,sp=compute(amt,k,{rules:P,cardPaidOff:po});
+  const used=Number(P.tdPct)+Number(P.kohoPct)+(po?0:Number(P.cardPct))+Number(P.savingsPct);
+  $('#rule-preview').innerHTML='<h3>'+(e.net>0?'Your next cheque ('+esc(money.format(amt))+')':'A '+esc(money.format(amt))+' cheque (example)')+'</h3><div class="legend" style="margin-top:10px">'+legendRows(sp)+'</div><p class="small muted" style="margin-top:8px">'+(100-used)+'% is spending money, kept in '+esc(acctName(spendIn()))+', before bill top-ups.</p>';
+}
+function renderSettings(){
+  const st=S.settings,f=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#settings');
+  if(f)return;/* don't overwrite while typing */
+  $('#pf-rate').value=st.rate==null?'':st.rate;$('#pf-from').value='';$('#pf-vac').value=st.vacPct;$('#pf-ded').value=st.deductPct;$('#pf-lag').value=String(Number(st.lagHalf)?1:0);$('#pf-wk').value=st.weekendEarly?'1':'0';
+  const rh=(st.rates||[]).slice().sort((a,b)=>a.from<b.from?-1:1);
+  $('#rate-hist').textContent=rh.length?'Rate history: '+rh.map(r=>money.format(r.rate)+' from '+fMD(dayNum(r.from))+', '+r.from.slice(0,4)).join(' · '):'Set a start date to keep a rate history (older shifts keep their old rate).';
+  $('#acct-names').innerHTML=KEYS.filter(x=>x!=='card').map(x=>'<label class="fl">'+esc(roleOf(x))+'<input type="text" id="an-'+x+'" list="bank-list" maxlength="30" value="'+esc(acctName(x))+'"></label>').join('');
+  if(!S.cardDraft)S.cardDraft=cardsList().map(c=>({id:c.id,name:c.name,balance:c.balance,asOf:c.asOf||'',owed:cardOwed(c)}));$('#gf-spend').innerHTML=['chq','koho'].map(x=>'<option value="'+x+'">'+esc(acctName(x))+(x==='chq'?' (where pay lands)':'')+'</option>').join('');$('#gf-spend').value=spendIn();renderCardEdit();$('#gf-save').value=st.savingsStart||0;$('#gf-goal').value=st.savingsGoal||0;
+  if(!S.catDraft)S.catDraft=(st.categories||[]).map(c=>Object.assign({},c));
+  $('#cat-edit').innerHTML=S.catDraft.map((c,i)=>'<label class="fl">Name<input type="text" data-ci="'+i+'" data-f="name" maxlength="30" value="'+esc(c.name)+'"></label><label class="fl">Budget ($)<input type="number" data-ci="'+i+'" data-f="budget" min="0" step="5" inputmode="decimal" value="'+esc(c.budget||0)+'"></label><button class="lk d" type="button" data-a="cat-del" data-i="'+i+'" style="align-self:center">Remove</button>').join('');
+}
+function renderCardEdit(){
+  $('#card-edit').innerHTML=S.cardDraft.length?S.cardDraft.map((c,i)=>'<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:end"><label class="fl">Card<input type="text" list="bank-list" data-di="'+i+'" data-f="name" maxlength="30" value="'+esc(c.name)+'"></label><label class="fl">Owed now ($)<input type="number" data-di="'+i+'" data-f="owed" min="0" step="0.01" inputmode="decimal" value="'+esc(c.owed==null?'':c.owed)+'"></label><button class="lk d" type="button" data-a="card-del" data-i="'+i+'" style="align-self:center">Remove</button></div>').join(''):'<p class="small muted">No cards yet. Add each card you owe money on.</p>';
+}
+function renderHistory(){
+  const ks=new Set();for(const c of S.cheques)ks.add(kOfId(c.id));for(const s of S.shifts)ks.add(halfOf(dayNum(s.date))+(Number(S.settings.lagHalf)?1:0));
+  const rows=[...ks].sort((a,b)=>b-a);
+  if(!rows.length){$('#hist').innerHTML='<div class="empty">Paydays show up here once you log shifts or a deposit.</div>';return}
+  $('#hist').innerHTML='<div class="scroll"><table class="stack"><thead><tr><th>Payday</th><th>Worked</th><th class="n">Hours</th><th class="n">Estimate</th><th class="n">Deposited</th><th>Status</th></tr></thead><tbody>'+rows.map(k=>{const e=expectedFor(k),c=chequeDoc(k),a=hasActual(c)?c.actual.amount:null,d=a!=null&&e.net?r2(a-e.net):null;
+    return'<tr><td>'+esc(fWMD(payday(k)))+'</td><td>'+esc(fMD(e.periodStart)+'–'+fMD(e.periodEnd))+'</td><td class="n">'+e.hours+'</td><td class="n">'+esc(money.format(e.net))+'</td><td class="n">'+(a==null?'—':esc(money.format(a)))+'</td><td>'+(a!=null?chip(d==null||Math.abs(d)<.5?'Confirmed':(d>0?'+':'−')+money.format(Math.abs(d)),d!=null&&d<-.5?'c-warn':'c-good'):payday(k)<today()?chip('Not confirmed','c-warn'):chip('Upcoming','c-mut'))+'</td></tr>'}).join('')+'</tbody></table></div>';
+}
+function renderFoot(){
+  if(S.mode==='snapshot'){
+    const built=S.builtAt?new Date(S.builtAt):null,when=built&&!isNaN(built)?M[built.getMonth()]+' '+built.getDate()+', '+(built.getHours()%12||12)+':'+String(built.getMinutes()).padStart(2,'0')+(built.getHours()<12?' AM':' PM'):'';
+    $('#foot').textContent='Private copy'+(when?', last rebuilt '+when:'')+'. Edits made here are copied into the app on the next check.';
+    $('#banners').innerHTML=!S.site?'<div class="banner">View-only copy.</div>':siteToken()?'<div class="banner" style="background:var(--good-bg)">Editing is on for this device.'+(S.sitePending?' '+S.sitePending+' edit'+(S.sitePending>1?'s':'')+' waiting to be copied into the app.':'')+' <button class="lk" type="button" data-a="site-off">Turn off editing</button></div>':
+      '<form class="banner" id="site-key-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><span style="flex:1 1 100%">View-only on this device. To edit here, paste the GitHub key you were given.</span><label class="fl" style="flex:1 1 220px">GitHub key<input id="gh-key" type="password" autocomplete="off"></label><button class="btn q" type="submit">Turn on editing</button></form>';
+    return;
+  }
+  $('#foot').textContent=S.mode==='local'?'Preview with example numbers: open Yuki\'s Budget from Claude to keep your own.':S.mode==='db'?'Everything here is typed in by you and saved privately to your account. Nothing is read from email or other apps.':'';
+  $('#banners').innerHTML=S.mode==='local'?'<div class="banner"><b>Example numbers.</b> This preview isn\'t saving anything. Open the page from your Claude artifacts to use your own.</div>':S.mode==='error'?'<div class="banner">Couldn\'t load your saved data. Check your connection and reopen the page.</div>':'';
+}
+function render(){renderHero();renderTodo();renderExtra();renderShifts();renderSpending();renderBills();renderRules();renderSettings();renderHistory();renderFoot()}
+
+/* ---------- toast with undo ---------- */
+let toastT=null;
+function toast(msg,undo){const s=$('#toast-slot');s.innerHTML='';const d=document.createElement('div');d.className='toast';const p=document.createElement('span');p.textContent=msg;d.appendChild(p);if(undo){const b=document.createElement('button');b.type='button';b.textContent='Undo';b.onclick=()=>{s.innerHTML='';undo()};d.appendChild(b)}s.appendChild(d);clearTimeout(toastT);toastT=setTimeout(()=>{s.innerHTML=''},undo?7000:3000)}
+const fail=e=>{console.error(e);toast('Couldn\'t save: '+((e&&e.message)||'try again'))};
+
+/* ---------- locked copy (GitHub Pages): edits saved as encrypted operations in the repo, copied into the app by Claude ---------- */
+const TOKEN_KEY='yuki-gh-key';
+function siteToken(){try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return''}}
+const canWrite=()=>S.mode!=='snapshot'||(!!S.site&&!!siteToken());
+const b64ToBytes=s=>{const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out};
+const bytesToB64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+const siteKey=()=>crypto.subtle.importKey('raw',b64ToBytes(S.site.key),'AES-GCM',false,['encrypt','decrypt']);
+function sealOps(ops){const iv=crypto.getRandomValues(new Uint8Array(12));return siteKey().then(k=>crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify({ops})))).then(ct=>({v:1,iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))}))}
+function openOps(box){return siteKey().then(k=>crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(box.iv)},k,b64ToBytes(box.ct))).then(pt=>{const o=JSON.parse(new TextDecoder().decode(pt));return Array.isArray(o.ops)?o.ops:[]})}
+function siteErr(m){const e=new Error(m);e.site=true;return e}
+function ghFetch(method,body,token){const st=S.site,url='https://api.github.com/repos/'+st.repo+'/contents/'+st.path+(method==='GET'?'?ref='+encodeURIComponent(st.branch||'main'):'');const h={Accept:'application/vnd.github+json'},tk=token==null?siteToken():token;if(tk)h.Authorization='Bearer '+tk;if(body)h['Content-Type']='application/json';return fetch(url,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'})}
+function readRemote(){return ghFetch('GET').then(r=>{if(r.status===404)return{sha:null,ops:[]};if(r.status===401)throw siteErr('GitHub didn\'t accept this device\'s key. Turn editing off and on again with a new key.');if(!r.ok)throw siteErr('Couldn\'t reach GitHub (error '+r.status+'). Try again in a minute.');return r.json().then(j=>{const box=JSON.parse(atob(String(j.content||'').replace(/\s/g,'')));return openOps(box).then(ops=>({sha:j.sha,ops}))})})}
+function pushOps(newOps,tries){tries=tries||0;return readRemote().then(cur=>{const have={};cur.ops.forEach(o=>{have[o.id]=1});const all=cur.ops.concat(newOps.filter(o=>!have[o.id]));
+  return sealOps(all).then(box=>{const body={message:'Yuki budget edit from private site',content:btoa(JSON.stringify(box)),branch:S.site.branch||'main'};if(cur.sha)body.sha=cur.sha;return ghFetch('PUT',body)}).then(r=>{
+    if(r.ok){S.sitePending=all.length;renderFoot();return all}
+    if((r.status===409||r.status===422)&&tries<3)return pushOps(newOps,tries+1);
+    if(r.status===401||r.status===403||r.status===404)throw siteErr('GitHub didn\'t accept this device\'s key, so nothing was saved.');
+    throw siteErr('Couldn\'t save to GitHub (error '+r.status+'). Nothing was changed.')})})}
+function applyOp(op){const d=op.data||{};if(op.coll===''){S.settings=merge(S.settings,d);S.catDraft=null;S.cardDraft=null;return}const arr=S[op.coll];if(!Array.isArray(arr))return;const i=arr.findIndex(x=>x.id===op.docId);
+  if(op.type==='delete'){S[op.coll]=arr.filter(x=>x.id!==op.docId)}else if(op.type==='set'){const row=Object.assign({id:op.docId},d);if(i<0)arr.push(row);else arr[i]=row}else{if(i<0)arr.push(Object.assign({id:op.docId},d));else arr[i]=merge(arr[i],d)}}
+function siteOp(type,coll,docId,data){const op={id:'op'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),at:new Date().toISOString(),type,coll,docId,data:data==null?null:JSON.parse(JSON.stringify(data))};applyOp(op);render();return pushOps([op]).catch(e=>toast(e&&e.site?e.message:'Couldn\'t save to GitHub.'))}
+function loadSiteEdits(){if(!S.site||!siteToken())return;readRemote().then(cur=>{cur.ops.forEach(applyOp);S.sitePending=cur.ops.length;render()}).catch(e=>toast(e&&e.site?e.message:'Couldn\'t check GitHub for the latest edits.'))}
+const viewOnly=()=>{toast('View-only on this device. Turn on editing at the top of the page.');return Promise.resolve()};
+/* On a view-only copy, stop every change before a form or button acts on it. */
+document.addEventListener('submit',ev=>{if(canWrite()||ev.target.id==='site-key-form')return;ev.preventDefault();ev.stopImmediatePropagation();viewOnly()},true);
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-a]');if(!b||canWrite())return;if(['move','unconfirm','del-shift','del-exp','del-bill','del-extra','rules-save'].includes(b.dataset.a)){ev.preventDefault();ev.stopImmediatePropagation();viewOnly()}},true);
+
+/* ---------- storage adapter: db (per-viewer, private), locked copy, or local example ---------- */
+const coll={extras:'extras',shifts:'shifts',cheques:'cheques',bills:'bills',expenses:'expenses'};
+function put(c,id,data){if(refs)return refs[c].doc(id).set(data).catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('set',c,id,data):viewOnly();const arr=S[c],i=arr.findIndex(x=>x.id===id),row=Object.assign({id},data);if(i<0)arr.push(row);else arr[i]=row;render();return Promise.resolve()}
+function patch(c,id,data){if(refs)return refs[c].doc(id).update(data).catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('update',c,id,data):viewOnly();const r=S[c].find(x=>x.id===id);if(r)Object.assign(r,data);render();return Promise.resolve()}
+function del(c,id){if(refs)return refs[c].doc(id).delete().catch(fail);if(S.mode==='snapshot')return canWrite()?siteOp('delete',c,id,null):viewOnly();S[c]=S[c].filter(x=>x.id!==id);render();return Promise.resolve()}
+function saveSettings(p){if(S.mode==='snapshot'){if(!canWrite()){S.catDraft=null;S.cardDraft=null;render();return viewOnly()}return siteOp('update','','yuki',p)}S.settings=merge(S.settings,p);if(refs){const data=JSON.parse(JSON.stringify(S.settings));return refs.base.set(data).catch(fail)}render();return Promise.resolve()}
+const strip=o=>{const c=Object.assign({},o);delete c.id;return c};
+
+/* ---------- events ---------- */
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+  if(a==='confirm-early'){S.confirmFor=Number(b.dataset.k);renderTodo();$('#conf-amt')&&$('#conf-amt').focus()}
+  else if(a==='confirm-cancel'){S.confirmFor=null;S.draftAmt='';renderTodo()}
+  else if(a==='move'){const c=S.cheques.find(x=>x.id===id);if(!c)return;const m=Object.assign({},c.moved||{});m[b.dataset.x]=m[b.dataset.x]?null:new Date().toISOString();patch('cheques',id,{moved:m})}
+  else if(a==='unconfirm'){const c=S.cheques.find(x=>x.id===id);if(!c)return;const old=strip(c);del('cheques',id);toast('Deposit removed',()=>put('cheques',id,old))}
+  else if(a==='edit-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;S.editShift=id;$('#sf-date').value=s.date;$('#sf-start').value=s.start;$('#sf-end').value=s.end;$('#sf-break').value=s.breakMin||0;$('#sf-note').value=s.note||'';$('#sf-save').textContent='Save shift';$('#sf-cancel').hidden=false;$('#sf-date').focus()}
+  else if(a==='del-shift'){const s=S.shifts.find(x=>x.id===id);if(!s)return;const old=strip(s);del('shifts',id);toast('Shift deleted',()=>put('shifts',id,old))}
+  else if(a==='del-extra'){const x=S.extras.find(y=>y.id===id);if(!x)return;const old=strip(x);del('extras',id);toast('Extra pay deleted',()=>put('extras',id,old))}
+  else if(a==='del-exp'){const e=S.expenses.find(x=>x.id===id);if(!e)return;const old=strip(e);del('expenses',id);toast('Expense deleted',()=>put('expenses',id,old))}
+  else if(a==='edit-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;S.editBill=id;$('#bf-name').value=x.name;$('#bf-amt').value=x.amount;$('#bf-day').value=x.day||'';$('#bf-from').value=fromOf(x);$('#bf-save').textContent='Save bill';$('#bf-cancel').hidden=false;$('#bf-name').focus()}
+  else if(a==='del-bill'){const x=S.bills.find(y=>y.id===id);if(!x)return;const old=strip(x);del('bills',id);toast('Bill deleted',()=>put('bills',id,old))}
+  else if(a==='rules-save'){if(!S.plan)return;const r={};for(const k of Object.keys(S.plan))r[k]=Number(S.plan[k])||0;saveSettings({rules:r,cardPaidOff:!!S.planPaid});S.plan=null;toast('Split rules saved');render()}
+  else if(a==='rules-reset'){S.plan=null;renderRules()}
+  else if(a==='cat-del'){S.catDraft.splice(Number(b.dataset.i),1);renderSettings()}
+  else if(a==='site-off'){try{localStorage.removeItem(TOKEN_KEY)}catch(e){}S.sitePending=0;render();toast('Editing turned off on this device')}
+  else if(a==='card-del'){S.cardDraft.splice(Number(b.dataset.i),1);renderCardEdit()}
+});
+$('#sf-cancel').onclick=()=>{S.editShift=null;$('#shift-form').reset();$('#sf-break').value=0;$('#sf-save').textContent='Add shift';$('#sf-cancel').hidden=true};
+$('#bf-cancel').onclick=()=>{S.editBill=null;$('#bill-form').reset();$('#bf-save').textContent='Add bill';$('#bf-cancel').hidden=true};
+$('#shift-form').addEventListener('submit',ev=>{ev.preventDefault();const d={date:$('#sf-date').value,start:$('#sf-start').value,end:$('#sf-end').value,breakMin:Number($('#sf-break').value)||0,note:$('#sf-note').value.trim()};if(!d.date||!d.start||!d.end)return;
+  const id=S.editShift||rid(d.date+'-');put('shifts',id,d);toast(S.editShift?'Shift saved':'Shift added · '+(Math.round(hoursOf(d)*100)/100)+' h');const keep=d.date;$('#sf-cancel').onclick();$('#sf-date').value=keep});
+$('#exp-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#ef-amt').value);if(!amt)return;const d={amount:r2(amt),cat:$('#ef-cat').value,date:$('#ef-date').value,note:$('#ef-note').value.trim(),at:new Date().toISOString()};put('expenses',rid('e'),d);toast('Added '+money.format(d.amount));$('#ef-amt').value='';$('#ef-note').value='';$('#ef-amt').focus()});
+$('#extra-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#xf-amt').value);if(!amt||!$('#xf-date').value)return;const d={amount:r2(amt),date:$('#xf-date').value,from:$('#xf-from').value.trim(),to:$('#xf-to').value||'chq',at:new Date().toISOString()};put('extras',rid('x'),d);toast('Added '+money.format(d.amount)+' extra');$('#xf-amt').value='';$('#xf-from').value=''});
+$('#bill-form').addEventListener('submit',ev=>{ev.preventDefault();const amt=num($('#bf-amt').value);if(amt==null)return;const d={name:$('#bf-name').value.trim(),amount:r2(amt),day:num($('#bf-day').value),from:$('#bf-from').value};put('bills',S.editBill||rid('b'),d);toast(S.editBill?'Bill saved':'Bill added');$('#bf-cancel').onclick()});
+document.addEventListener('submit',ev=>{if(ev.target.id!=='conf-form')return;ev.preventDefault();const k=Number(ev.submitter&&ev.submitter.dataset.k||nextUnpaidK()),v=num($('#conf-amt').value);if(!v)return;
+  const sp=compute(v,k),e=expectedFor(k);put('cheques',chequeId(k),{payday:isoOf(payday(k)),actual:{amount:r2(v),confirmedAt:new Date().toISOString()},expected:{net:e.net,gross:e.gross,hours:e.hours},split:JSON.parse(JSON.stringify(sp)),moved:{}});S.confirmFor=null;S.draftAmt='';toast('Cheque confirmed and split')});
+$('#rule-sliders').addEventListener('input',ev=>{const t=ev.target;if(!S.plan){S.plan=Object.assign({},S.settings.rules);S.planPaid=!!S.settings.cardPaidOff}
+  if(t.id==='rl-paid'){S.planPaid=t.checked;renderRules();return}
+  if(t.dataset.key){S.plan[t.dataset.key]=Number(t.value);$('#rv-'+t.dataset.key).textContent=t.value+'%';renderRulePreview();$('[data-a=rules-save]').disabled=false}});
+$('#pay-form').addEventListener('submit',ev=>{ev.preventDefault();const rate=num($('#pf-rate').value),from=$('#pf-from').value,st=S.settings,p={vacPct:num($('#pf-vac').value)||0,deductPct:num($('#pf-ded').value)||0,lagHalf:Number($('#pf-lag').value),weekendEarly:$('#pf-wk').value==='1'};
+  if(rate!=null){p.rate=rate;if(from){const rs=(st.rates||[]).filter(r=>r.from!==from);rs.push({from,rate});p.rates=rs}}
+  document.activeElement.blur();saveSettings(p);toast('Pay settings saved')});
+$('#cd-add').onclick=()=>{S.cardDraft.push({id:rid('k'),name:'',balance:null,asOf:'',owed:null});renderCardEdit();const ins=$('#card-edit').querySelectorAll('input[data-f=name]');ins.length&&ins[ins.length-1].focus()};
+$('#acct-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.di==null)return;const c=S.cardDraft[Number(t.dataset.di)];if(t.dataset.f==='name')c.name=t.value;else{c.owed=num(t.value);c.touched=true}});
+$('#acct-form').addEventListener('submit',ev=>{ev.preventDefault();const acc={};for(const x of KEYS)acc[x]=x==='card'?(S.settings.accounts.card||DEFAULTS.accounts.card):($('#an-'+x).value.trim()||DEFAULTS.accounts[x]);
+  /* a card's owed amount resets its starting balance from today; untouched cards keep their balance and history */
+  const cards=S.cardDraft.filter(c=>c.name.trim()).map(c=>c.touched?{id:c.id,name:c.name.trim(),balance:c.owed,asOf:isoOf(today())}:{id:c.id,name:c.name.trim(),balance:c.balance==null?null:c.balance,asOf:c.asOf||''});
+  document.activeElement.blur();S.cardDraft=null;saveSettings({accounts:acc,spendAcct:$('#gf-spend').value,cards,cardBalance:null,savingsStart:num($('#gf-save').value)||0,savingsGoal:num($('#gf-goal').value)||0});toast('Accounts saved')});
+$('#cat-form').addEventListener('input',ev=>{const t=ev.target;if(t.dataset.ci==null)return;const c=S.catDraft[Number(t.dataset.ci)];if(t.dataset.f==='name')c.name=t.value;else c.budget=num(t.value)||0});
+$('#cf-add').onclick=()=>{const n=$('#cf-name').value.trim();if(!n)return;S.catDraft.push({id:rid('c'),name:n,budget:num($('#cf-budget').value)||0});$('#cf-name').value='';$('#cf-budget').value='';document.activeElement.blur();renderSettings()};
+$('#cat-form').addEventListener('submit',ev=>{ev.preventDefault();const cats=S.catDraft.filter(c=>c.name.trim()).map(c=>({id:c.id,name:c.name.trim(),budget:Number(c.budget)||0}));document.activeElement.blur();S.catDraft=null;saveSettings({categories:cats});toast('Categories saved')});
+
+document.addEventListener('submit',ev=>{if(ev.target.id!=='site-key-form')return;ev.preventDefault();const tk=$('#gh-key').value.trim();if(!tk||!S.site)return;
+  fetch('https://api.github.com/repos/'+S.site.repo,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+tk},cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('bad');try{localStorage.setItem(TOKEN_KEY,tk)}catch(e){toast('This browser won\'t let the page remember the key (private browsing?).');return}toast('Editing is on for this device');render();loadSiteEdits()}).catch(()=>toast('That key didn\'t work with GitHub.'))});
+/* ---------- boot ---------- */
+function exampleData(){const t=today(),k=nextK(t),[ps,pe]=periodOf(k),[qs]=periodOf(k-1);const sh=[];let i=0;for(let n=qs;n<=pe&&i<12;n+=2){const w=parts(n).w;if(w===0||w===6)continue;sh.push({id:'x'+(i++),date:isoOf(n),start:'17:00',end:'21:30',breakMin:0,note:''})}
+  S.settings=merge(DEFAULTS,{rate:18.5,cards:[{id:'visa',name:'Visa',balance:640,asOf:''},{id:'mc',name:'Mastercard',balance:300,asOf:''}],savingsStart:120,categories:DEFAULTS.categories.map((c,j)=>Object.assign({},c,{budget:[120,60,50,40,30,20][j]}))});
+  S.cardDraft=null;S.catDraft=null;
+  S.shifts=sh;S.bills=[{id:'b1',name:'Phone',amount:55,day:20,from:'td'},{id:'b2',name:'Music app',amount:11.99,day:null,from:'koho'}];
+  const pk=k-1,e=expectedFor(pk);S.cheques=e.net?[{id:chequeId(pk),payday:isoOf(payday(pk)),actual:{amount:r2(e.net-3.2),confirmedAt:new Date().toISOString()},split:compute(r2(e.net-3.2),pk),moved:{td:new Date().toISOString()}}]:[];
+  S.extras=[{id:'xa',amount:40,date:isoOf(t),from:'Tips',to:'chq'}];
+  S.expenses=[{id:'e1',amount:23.4,cat:'groceries',date:isoOf(t),note:''},{id:'e2',amount:14,cat:'eating',date:isoOf(t-1),note:'Ramen'}]}
+function start(){
+  $('#ef-date').value=isoOf(today());$('#xf-date').value=isoOf(today());$('#sf-date').value=isoOf(today());render();
+  const timer=setTimeout(()=>{if(!S.loaded){S.mode='error';S.loaded=true;render()}},10000);
+  const SNAP=window.YUKI_SNAPSHOT;
+  if(SNAP){clearTimeout(timer);S.mode='snapshot';S.builtAt=SNAP.builtAt||'';S.settings=merge(DEFAULTS,SNAP.settings||{});for(const c of ['shifts','cheques','bills','expenses','extras'])S[c]=Array.isArray(SNAP[c])?SNAP[c].slice():[];
+    S.site=SNAP.sync&&SNAP.sync.repo&&SNAP.sync.key?SNAP.sync:null;S.catDraft=null;S.cardDraft=null;S.loaded=true;render();loadSiteEdits();return}
+  const use=window.claude&&window.claude.use;
+  if(!use){clearTimeout(timer);S.mode='local';exampleData();S.loaded=true;render();return}
+  Promise.all([window.claude.use('db'),window.claude.use('user')]).then(([db,user])=>{
+    if(!db||!user){clearTimeout(timer);S.mode='local';exampleData();S.loaded=true;render();return}
+    return user.id().then(uid=>{
+      const base='data/users/'+uid+'/yuki';
+      refs={base:db.doc(base),shifts:db.collection(base+'/shifts'),cheques:db.collection(base+'/cheques'),bills:db.collection(base+'/bills'),expenses:db.collection(base+'/expenses'),extras:db.collection(base+'/extras')};
+      S.mode='db';const got={};const need=['base','shifts','cheques','bills','expenses','extras'];
+      const ready=n=>{got[n]=1;if(need.every(x=>got[x])){S.loaded=true;clearTimeout(timer)}render()};
+      const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()};
+      refs.base.onSnapshot(s=>{S.settings=merge(DEFAULTS,s.exists?s.data():{});if(!s.exists)S.settings.categories=DEFAULTS.categories.slice();S.catDraft=null;S.cardDraft=null;ready('base')},err);
+      for(const c of ['shifts','cheques','bills','expenses','extras'])refs[c].onSnapshot(s=>{S[c]=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready(c)},err);
+    });
+  }).catch(e=>{console.error(e);clearTimeout(timer);S.mode='error';S.loaded=true;render()});
+}
+start();
+}
+</script>
+
+
